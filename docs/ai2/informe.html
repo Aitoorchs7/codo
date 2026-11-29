@@ -72,7 +72,7 @@ t+ 533 ms  #user7  EMPIEZA (user) tras esperar 285 ms · racha usuario 1</pre>
 <p><b>Peor caso de la regla.</b> (1) <u>Para el usuario:</u> no hay expulsión, no se interrumpe una petición a medias. En la traza A, bg1 abría la primera conexión (DNS+TLS, 525 ms) y user7, siendo prioritaria, esperó 285 ms. Lo mismo pasa si el usuario pide justo cuando la racha llega a N y toca fondo, o tras una petición de fondo lenta. (2) <u>Para el fondo:</u> con N grande, o sin regla, espera sin límite. (3) <u>El ajuste:</u> N pequeño es más justo con el fondo y hace esperar más al usuario; N grande, al revés. Con 2 huecos el problema (1) se suaviza: aunque haya una de fondo lenta, queda otro hueco para el usuario.</p>
 
 <h2>Uso de IA</h2>
-<p>Nivel 1, con registro: bitácora completa en <code>IA.md</code> (entrada «AI2»). Las medidas, los dos recuentos del bloque 3 y las trazas del bloque 4 salen de mi proyecto y de mi equipo; cada línea entregada la sé explicar y modificar en directo (cambiar K, N o los huecos y predecir la traza antes de ejecutarla).</p>
+<p>Nivel 1, con registro: bitácora completa en <code>IA.md</code> (entradas 021 y 022), que indica qué parte hice yo y cuál con asistencia de IA, con las instrucciones literales. Las medidas, los dos recuentos del bloque 3 y las trazas del bloque 4 salen de mi proyecto y de mi equipo. El andamiaje del pool y de la cola se hizo con ayuda de IA y lo he revisado línea a línea: sé explicar cada una y modificarla en directo (cambiar K, N o los huecos y predecir la traza antes de ejecutarla).</p>
 
 </body>
 </html>
