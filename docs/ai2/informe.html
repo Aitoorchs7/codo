@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>AI2 · UT02 · Tu aplicación habla con la red sin congelarse</title>
+<style>
+  @page { size: A4; margin: 14mm 15mm; }
+  body { font-family: "Segoe UI", Arial, sans-serif; font-size: 9.6pt; line-height: 1.35; color: #111; }
+  h1 { font-size: 15pt; margin: 0 0 2px; }
+  h2 { font-size: 11.5pt; margin: 11px 0 3px; border-bottom: 1px solid #999; padding-bottom: 1px; }
+  p { margin: 3px 0; }
+  table { border-collapse: collapse; margin: 4px 0; font-size: 9pt; }
+  th, td { border: 1px solid #888; padding: 2px 7px; text-align: left; }
+  th { background: #eee; }
+  code, pre { font-family: Consolas, monospace; font-size: 8.4pt; }
+  pre { background: #f4f4f4; border: 1px solid #ddd; padding: 4px 6px; margin: 4px 0; white-space: pre-wrap; }
+  ul { margin: 2px 0 2px 16px; padding: 0; }
+  .meta { color: #333; font-size: 9pt; }
+</style>
+</head>
+<body>
+
+<h1>Tu aplicación habla con la red sin congelarse</h1>
+<p class="meta">0490 PSP · UT02 · Actividad individual AI2 · Aitor Chicano Sellés · 2.º DAM · IES Newton-Salas<br>
+Rama: <a href="https://github.com/Aitoorchs7/codo/tree/feat/ai2-red-isolates">github.com/Aitoorchs7/codo/tree/feat/ai2-red-isolates</a><br>
+Proyecto: Codo (Flutter), individual. Pantalla: <b>Perfil → Laboratorio de red</b> (<code>lib/screens/profile/net_lab_screen.dart</code>).
+Recurso: API pública <b>Open-Meteo</b> (sin clave ni tarjeta; no hay Cloud Function ni Blaze). Todas las respuestas son datos meteorológicos de coordenadas genéricas: ningún dato personal.
+Trazas completas en <code>docs/ai2/trazas/bloque1..4.txt</code>; pruebas en <code>test/</code> (44 en verde con <code>flutter test</code>).</p>
+
+<h2>Bloque 1 · Esperar o calcular</h2>
+<p><b>Medidas por separado con Stopwatch</b> (Windows, <code>--profile</code>; respuesta de 10 años por hora, 3,0 MB):</p>
+<table>
+<tr><th>Modo</th><th>Red (await)</th><th>jsonDecode (hilo principal)</th><th>Decodificar + resumir</th><th>Animación</th></tr>
+<tr><td>Hilo principal</td><td>1141 ms</td><td>46 ms</td><td>49 ms</td><td>se para</td></tr>
+<tr><td><code>Isolate.run</code></td><td>914 ms</td><td>—</td><td>210 ms</td><td>no se para</td></tr>
+<tr><td>Isolate cancelable</td><td>982 ms</td><td>—</td><td>196 ms</td><td>no se para</td></tr>
+</table>
+<p><b>Por qué await para la red y un isolate para el JSON.</b> La red tarda ~1000 ms pero es <i>espera</i>: con <code>await</code> el hilo queda libre y la rueda sigue girando. El <code>jsonDecode</code> tarda solo 46 ms, pero es <i>cálculo</i>: ocupa el hilo y los fotogramas no se pintan. Con 20 años (6 MB) el mayor hueco entre fotogramas fue de <b>289 ms</b> en el hilo principal (≈17 fotogramas perdidos) y de <b>60 ms</b> con <code>Isolate.run</code>. En isolate el trabajo total tarda más (≈200 ms frente a 95 ms: crear el isolate y copiarle 3 MB), pero al usuario no le importa, porque el hilo de la pantalla no espera. Un isolate no acelera: <b>evita bloquear</b>. (La primera prueba se hizo en Chrome y se descartó: en web no hay isolates reales.)</p>
+<p><b>El isolate termina y no deja puertos.</b> <code>CancellableSummaryJob</code> lleva un contador estático de puertos abiertos (<code>openPorts</code>). Cerrando la pantalla a mitad de trabajo: <code>pantalla cerrada: kill al isolate → isolate terminado (onExit) → puertos cerrados; abiertos ahora: 0</code> (trazas #arch4 y #arch6). En el caso normal, el isolate acaba solo y también deja 0 (#arch3, #arch5). Lo comprueba <code>test/weather_isolate_test.dart</code> («cancel kills the isolate and leaves 0 open ports»).</p>
+
+<h2>Bloque 2 · Varias peticiones a la vez</h2>
+<p><code>RequestPool</code> (<code>lib/utils/request_pool.dart</code>) ejecuta 32 peticiones distintas con K trabajadores como máximo. Cada una pasa por <i>en cola → en curso → terminada / fallida</i> y, si falla, se reintenta con espera creciente 200·2<sup>n−1</sup> ms (3 reintentos; no se reintenta un JSON roto).</p>
+<table>
+<tr><th>K</th><th>Sin fallos</th><th>Aceleración</th><th>Ideal (T1/K)</th><th>Con fallos (1 de cada 5 falla la 1.ª vez)</th></tr>
+<tr><td>1</td><td>2156 ms</td><td>×1,0</td><td>2156 ms</td><td>3519 ms</td></tr>
+<tr><td>4</td><td>680 ms</td><td>×3,2</td><td>539 ms</td><td>1196 ms</td></tr>
+<tr><td>8</td><td>427 ms</td><td>×5,0</td><td>270 ms</td><td>780 ms</td></tr>
+<tr><td>16</td><td>360 ms</td><td>×6,0</td><td>135 ms</td><td>559 ms</td></tr>
+</table>
+<p><b>Forma de la curva:</b> baja deprisa y se aplana. El trabajo es casi todo espera de red, así que hasta K≈4 se solapa bien (×3,2). Después manda lo que no se puede paralelizar: con 32 tareas y K=16 solo hay 2 «rondas» y cada una dura lo que la petición más lenta; cada trabajador nuevo abre su propia conexión TLS (la primera petición tardó 315 ms por DNS+TLS), y el servidor empieza a limitar: con K=16 apareció un <b>fallo real</b> (#k16-p99: <code>falló (server); reintento en 200 ms</code> → terminada a la 2.ª). Para esta app, K=4–8 es el punto razonable.</p>
+<p><b>Fallo a propósito:</b> la casilla «Provocar fallos» hace fallar la 1.ª vez de cada 5.ª petición (un 500 simulado). Traza (K=8): <code>#k8-p197 en cola → en curso (trabajador 5, intento 1) → falló (server); reintento en 200 ms → en curso (intento 2) → terminada</code>. En las 8 pasadas terminaron 32/32.</p>
+
+<h2>Bloque 3 · No pedir dos veces lo mismo</h2>
+<p><b>Duplicadas.</b> «Hoy» y «Ahora» piden a la vez la temperatura del mismo punto sobre el <i>mismo</i> repositorio (<code>Future.wait</code>), con un servidor falso de 20 ms; 100 ejecuciones, cada una con la caché vacía. <code>test/duplicate_calls_test.dart</code> mide las dos versiones con el mismo código:</p>
+<table>
+<tr><th>Versión</th><th>Llamadas reales por ejecución</th><th>Duplicadas en 100 ejecuciones</th></tr>
+<tr><td>Antes (comprobar caché → await → guardar)</td><td>2</td><td><b>100</b></td></tr>
+<tr><td>Después (mapa <code>_inFlight</code> compartido)</td><td>1</td><td><b>0</b></td></tr>
+</table>
+<p><b>Por qué pasaba.</b> No son dos hilos pisándose (Dart tiene un hilo por isolate): es el <code>await</code> entre «mirar la caché» y «guardarla». La 1.ª llamada suelta el hilo en el <code>await</code>, la 2.ª mira la caché (aún vacía) y también sale a la red. Esa es la sección crítica.</p>
+<p><b>Cómo se protege</b> (<code>currentTemp</code>): 1) ¿en caché? se devuelve; 2) ¿hay una petición en curso (<code>_inFlight[key]</code>)? se devuelve <i>ese mismo</i> <code>Future</code>; 3) si no, se crea y se apunta en el mapa; 4) <code>whenComplete</code> la borra al acabar, <b>bien o mal</b> (con <code>then</code>, un fallo dejaría la petición muerta en el mapa y todos heredarían el error). <code>currentTemp</code> no tiene ningún <code>await</code> entre mirar y apuntar, así que nadie se cuela. <i>Descartado:</i> un cerrojo; hace lo mismo con más código y la 2.ª pantalla pediría la caché después en vez de compartir el resultado.</p>
+
+<h2>Bloque 4 · Lo del usuario primero</h2>
+<p><code>PriorityScheduler</code> (<code>lib/utils/priority_scheduler.dart</code>): dos filas (usuario y fondo), <i>slots</i> peticiones en curso como máximo, y cada petición con identificador y marca de tiempo común en <code>NetLog</code> (<code>t+ms #id estado</code>). Regla: con un hueco libre entra primero el usuario; <b>anti-hambre:</b> tras N peticiones de usuario seguidas, si hay fondo esperando, pasa una de fondo.</p>
+<p><b>Traza A (el usuario adelanta).</b> 6 de fondo en cola; a los ~250 ms el usuario pide 2 cosas. Orden de arranque: <code>bg1 · user7 user8 · bg2 bg3 bg4 bg5 bg6</code>. user7 y user8 entran antes que bg2, que llevaba esperando desde el principio.</p>
+<pre>t+  86 ms  #bg2    encolada (background) · en cola: usuario 0, fondo 1
+t+ 248 ms  #user7  encolada (user) · en cola: usuario 1, fondo 5
+t+ 533 ms  #bg1    termina
+t+ 533 ms  #user7  EMPIEZA (user) tras esperar 285 ms · racha usuario 1</pre>
+<p><b>Traza B (el usuario no para y el fondo acaba ejecutándose).</b> El usuario pide algo cada 20 ms (se atiende una cada ~55 ms, su cola llega a 12). Con regla N=3 el fondo entra cada 3 de usuario: orden <code>bg9 · user12 13 14 · bg10 · user15 16 17 · bg11 · user18…</code>. Sin regla, bg28 y bg29 esperan a que acaben las 15 del usuario (1163 y 1214 ms en cola, frente a 423 y 649 ms con regla): si el usuario no parase nunca, no se ejecutarían nunca (<i>inanición</i>).</p>
+<p><b>Qué mecanismo lo garantiza:</b> el contador <code>_userStreak</code> en <code>_next()</code>. Al llegar a N y haber fondo esperando, se elige fondo aunque haya usuario. Así el fondo espera, como mucho, N peticiones de usuario más la que esté en curso. Las tres trazas coincidieron con la predicción hecha antes de ejecutarlas.</p>
+<p><b>Peor caso de la regla.</b> (1) <u>Para el usuario:</u> no hay expulsión, no se interrumpe una petición a medias. En la traza A, bg1 abría la primera conexión (DNS+TLS, 525 ms) y user7, siendo prioritaria, esperó 285 ms. Lo mismo pasa si el usuario pide justo cuando la racha llega a N y toca fondo, o tras una petición de fondo lenta. (2) <u>Para el fondo:</u> con N grande, o sin regla, espera sin límite. (3) <u>El ajuste:</u> N pequeño es más justo con el fondo y hace esperar más al usuario; N grande, al revés. Con 2 huecos el problema (1) se suaviza: aunque haya una de fondo lenta, queda otro hueco para el usuario.</p>
+
+<h2>Uso de IA</h2>
+<p>Nivel 1, con registro: bitácora completa en <code>IA.md</code> (entrada «AI2»). Las medidas, los dos recuentos del bloque 3 y las trazas del bloque 4 salen de mi proyecto y de mi equipo; cada línea entregada la sé explicar y modificar en directo (cambiar K, N o los huecos y predecir la traza antes de ejecutarla).</p>
+
+</body>
+</html>
