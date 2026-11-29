@@ -321,6 +321,18 @@ firebase deploy --only hosting
 
 **Diferencias:** tras cerrar sesión, Android muestra dos avisos `PERMISSION_DENIED` en el log y el navegador ninguno (no se ven en pantalla; ver hallazgo 1 de `docs/pruebas.md`). «Atrás» sale de la app en Android y no hace nada en web.
 
+## 🌐 Red e isolates (actividad AI2 de PSP, UT02)
+Pantalla **Perfil → Laboratorio de red**, sobre la API pública Open-Meteo (sin clave). Informe en [`docs/ai2/informe_AI2_PSP_UT02.pdf`](docs/ai2/informe_AI2_PSP_UT02.pdf) y trazas en [`docs/ai2/trazas/`](docs/ai2/trazas).
+
+| Bloque | Qué hace | Dónde |
+|---|---|---|
+| 1 · Esperar o calcular | Mide red y `jsonDecode` por separado; decodifica en `Isolate.run` o en un isolate cancelable sin dejar puertos abiertos | `weather_repository.dart`, `weather_isolate.dart` |
+| 2 · Varias a la vez | Pool de K peticiones con estados y reintento con espera creciente | `request_pool.dart` |
+| 3 · No pedir dos veces | Mapa de peticiones en curso (`_inFlight`): 100 duplicadas sin él, 0 con él | `currentTemp` y `test/duplicate_calls_test.dart` |
+| 4 · Usuario primero | Cola con prioridad y regla anti-hambre (`fairEvery`) | `priority_scheduler.dart` |
+
+`flutter test test/duplicate_calls_test.dart` repite los dos recuentos del bloque 3.
+
 ## 🤖 Trabajo con IA
 Este proyecto se desarrolla con asistentes de IA, de forma documentada:
 - [`CLAUDE.md`](CLAUDE.md): arquitectura, normas y lo que el agente no debe tocar.
