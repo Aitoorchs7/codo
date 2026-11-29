@@ -101,7 +101,7 @@ Registro de cómo uso asistentes, agentes y skills en Codo. No se apunta todo, *
 - **Fase / hito:** Fase 1b / H1.
 - **Qué pedí:** qué tenía de la fase 1 que sirviera para la 1b y qué faltaba, un plan por bloques y si fusionaba `feat/ui-fondos` ahora o más tarde.
 - **Qué me dio:** una tabla de lo que había y lo que faltaba en cada bloque, un plan en 7 pasos empezando por los emuladores, y la recomendación de fusionar ya porque la rama toca las pantallas de la 1b. Al revisar el merge, avisó de que el conflicto de `ESTADO.md` se había resuelto con la versión antigua y había perdido la 1b, y de que `fase1b.md` y `hitos.md` no habían entrado en el commit.
-- **Qué corregí o descarté, y por qué:** hice el merge yo antes de que me lo propusiera. Recuperé `ESTADO.md` de master y elegí qué versión de `IA.md` quedaba. [AITOR: ¿la de 7 entradas, por qué?]
+- **Qué corregí o descarté, y por qué:** hice el merge yo antes de que me lo propusiera. Recuperé `ESTADO.md` de master y elegí qué versión de `IA.md` quedaba.
 - **Resultado:** `master` con la UI integrada y los documentos de la 1b en el repo (`74cf2c4`, `41d4cd1`, `01a0b43`).
 
 ### 009 · 2026-10-28 · Emuladores de Auth y Firestore con `--dart-define`
