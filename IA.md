@@ -229,6 +229,17 @@ Registro de cómo uso asistentes, agentes y skills en Codo. No se apunta todo, *
   - Cambié `max_instances=10` por 3 y fijé `europe-west1`.
 - **Qué aprendí / puedo explicar:** un presupuesto en Google Cloud avisa pero no corta el gasto; lo que lo limita es `max_instances` y no dejar funciones en bucle.
 
+### 021 · 2026-11-29 · AI2 PSP UT02: red e isolates (bloques 3 y 4, informe y entrega)
+- **Fase / hito:** actividad AI2 de PSP (UT02), rama `feat/ai2-red-isolates`. Nivel 1: asistencia con registro.
+- **Herramienta y parte de la tarea:** Claude Code, para cerrar el bloque 3, revisar el bloque 4 y preparar la entrega.
+- **Qué pedí (literal):** «estamos realizando la actividad del pdf en una rama del proyecto, vamos por el bloque 3, acabalo y empieza por el 4, lo que tenga que hacer por una persona dejalo para el final pero debemos ir rapido porque se tiene que entregar hoy».
+- **Qué me dio:** (1) un parámetro `shareInFlight` en `WeatherRepository` para poder repetir el recuento «antes» del bloque 3 con la misma prueba (100 duplicadas sin protección, 0 con ella); (2) la comprobación de que el bloque 4 (`PriorityScheduler`, pruebas y trazas) ya estaba hecho en la rama; (3) el informe (`docs/ai2/informe.html` y su PDF) con las medidas de mis trazas; (4) esta entrada y la sección del README. Los 44 tests pasaron a la primera.
+- **Qué corregí o descarté, y por qué:** [Aitor: completar al repasar el informe y el código, p. ej. lo que cambies del texto del informe o de la prueba].
+- **Qué no entendí y cómo lo resolví:** [Aitor: completar; si todo está claro, escribe «nada»].
+- **Qué hice yo y no la IA:** las medidas y trazas de los bloques 1 y 2 en mi equipo (24/11) y los recuentos y trazas de los bloques 3 y 4 (25/11) [Aitor: confirmar y añadir qué herramienta y qué instrucciones literales usaste para el andamiaje del pool y de la cola en esas sesiones].
+- **Qué puedo explicar:** por qué el `await` entre «mirar la caché» y «guardar» deja pasar la 2.ª llamada; por qué `whenComplete` y no `then`; cómo `_userStreak` evita que el fondo no se ejecute nunca; y predecir la traza al cambiar K, `slots` o `fairEvery`.
+- **Resultado:** `docs/ai2/` (trazas e informe), `test/duplicate_calls_test.dart`, `lib/repositories/weather_repository.dart`.
+
 ---
 
 ## Agentes y skills propios
