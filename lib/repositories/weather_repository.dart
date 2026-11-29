@@ -46,8 +46,12 @@ class PoolReport {
 }
 
 class WeatherRepository {
-  WeatherRepository({WeatherAdmin? admin}) : _admin = admin ?? WeatherAdmin();
+  // [shareInFlight] = false deja la sección crítica SIN proteger (solo para medir el
+  // «antes» del bloque 3 en la prueba); en la app va siempre a true.
+  WeatherRepository({WeatherAdmin? admin, this.shareInFlight = true})
+      : _admin = admin ?? WeatherAdmin();
   final WeatherAdmin _admin;
+  final bool shareInFlight;
   CancellableSummaryJob? _job;
 
   Future<DecodeReport> measureArchive({
@@ -166,7 +170,7 @@ class WeatherRepository {
     final key = '${lat.toStringAsFixed(2)},${lon.toStringAsFixed(2)}';
     final cached = _cache[key];
     if (cached != null) return cached;
-    final inFlight = _inFlight[key];
+    final inFlight = shareInFlight ? _inFlight[key] : null;
     if (inFlight != null) return inFlight;
     final future = _fetchTemp(key, lat, lon);
     _inFlight[key] = future;

@@ -43,3 +43,14 @@ peticiones en curso consigue lo mismo con una línea y reparte el mismo resultad
 
 --- Resumen ---
 Antes: 100 duplicadas / 100 ejecuciones · Después: 0 duplicadas / 100 ejecuciones
+
+--- Repetición reproducible (29/11/2026) ---
+Para que el «antes» se pueda volver a medir sin tocar el código, WeatherRepository tiene
+el parámetro shareInFlight (true por defecto; false = sección crítica sin proteger, solo
+para la prueba). La misma prueba mide los dos casos:
+$ flutter test test/duplicate_calls_test.dart
+00:00 +0: BEFORE: without protection every run makes a duplicate call
+ANTES · llamadas duplicadas en 100 ejecuciones: 100
+00:02 +1: AFTER: two screens asking at once make no duplicate calls (100 runs)
+DESPUÉS · llamadas duplicadas en 100 ejecuciones: 0
+00:05 +2: All tests passed!

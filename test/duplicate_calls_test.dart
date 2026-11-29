@@ -16,25 +16,35 @@ http.Client fakeServer() => MockClient((request) async {
   );
 });
 
+// 100 vueltas: en cada una, «Hoy» y «Ahora» piden lo mismo A LA VEZ.
+// Devuelve cuántas llamadas reales sobraron (bastaba 1 por vuelta).
+Future<int> countDuplicates({required bool shareInFlight}) async {
+  var duplicates = 0;
+  for (var run = 1; run <= 100; run++) {
+    // UN solo repositorio, nuevo en cada vuelta (caché vacía), como en la app
+    final repo = WeatherRepository(
+      admin: WeatherAdmin(client: fakeServer()),
+      shareInFlight: shareInFlight,
+    );
+    await Future.wait([
+      repo.currentTemp(40.42, -3.70), // pantalla Hoy
+      repo.currentTemp(40.42, -3.70), // pantalla Ahora
+    ]);
+    duplicates += repo.realCalls - 1;
+  }
+  return duplicates;
+}
+
 void main() {
-  test('two screens asking at once make no duplicate calls (100 runs)', () async {
-    var duplicates = 0;
+  test('BEFORE: without protection every run makes a duplicate call', () async {
+    final duplicates = await countDuplicates(shareInFlight: false);
+    debugPrint('ANTES · llamadas duplicadas en 100 ejecuciones: $duplicates');
+    expect(duplicates, 100);
+  });
 
-    for (var run = 1; run <= 100; run++) {
-      // UN solo repositorio, nuevo en cada vuelta (caché vacía), como en la app
-      final repo = WeatherRepository(admin: WeatherAdmin(client: fakeServer()));
-
-      // Hoy y Ahora piden lo mismo A LA VEZ, sobre el MISMO repositorio
-      await Future.wait([
-        repo.currentTemp(40.42, -3.70), // pantalla Hoy
-        repo.currentTemp(40.42, -3.70), // pantalla Ahora
-      ]);
-
-      // Bastaba 1 llamada: lo que pase de 1 es duplicado
-      duplicates += repo.realCalls - 1;
-    }
-
-    debugPrint('Llamadas duplicadas en 100 ejecuciones: $duplicates');
+  test('AFTER: two screens asking at once make no duplicate calls (100 runs)', () async {
+    final duplicates = await countDuplicates(shareInFlight: true);
+    debugPrint('DESPUÉS · llamadas duplicadas en 100 ejecuciones: $duplicates');
     expect(duplicates, 0);
   });
 }
