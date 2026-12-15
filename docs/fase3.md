@@ -75,11 +75,12 @@ Push no se emula: va a FCM real (gratuito). Stripe es para lo que **no** es digi
 ## Plan para Codo (16/11)
 | Bloque | Pts | Encaje en Codo | Días |
 |---|---|---|---|
-| B1 | 0,5 | Ya hay callbacks y `sort`/`fold`; falta typedef de función, closure y README | L16 |
-| B2 | 1,0 | Open-Meteo (sin clave, usa la ubicación aproximada): el tiempo para la tarea de «Ahora» | M17–X18 |
-| B3 + B4 | 2,75 | `joinSession` (`on_call`) con plazas en transacción; XP al crear una prueba (cierra V-03); programada que cierra pactos caducados | J19–V20 |
-| B5 | 1,5 | Push al unirse un amigo a tu sesión o al hacer check-in tu compañero de pacto | S21–D22 |
-| B6 | 1,25 | Estado en directo de los participantes de una sesión de «Ahora» | L23–M24 |
-| B5b | 1,5 | Propuesta: donación de prueba (pendiente de decidir; Comodín y Plus van con Play Billing) | X25–J26 |
-| B7 + agente | 0,75 | Ruta de salud, colección de Bruno, registros; subagente revisor del servidor | V27 |
-| B8 + PDF | 0,75 | Diagrama, README, tabla de pruebas, PDF y etiqueta | S28–D29 |
+| B1 | 0,5 | Hecho: `ProgressCallback`, `byCategory` (closure), `CodoNavBar.onSelected`, `where`/`fold`/`map`/`sort`; tabla en el README | Ma15 |
+| B2 | 1,0 | **Festivos nacionales con Nager.Date** (`date.nager.at`, sin clave): tarjeta «Próximos festivos» en Pactos («estos días tu pacto no corre»). URL en `env.json` con `--dart-define-from-file`. **Open-Meteo descartado (15/12)**: queda solo en el laboratorio de AI2 | Ma15 |
+| B3 + B4 | 2,75 | `pact_check_in` (`on_call`): la fecha la pone el servidor (Europe/Madrid), nunca el móvil. `close_pact_days` (programada 00:05): si ayer fue festivo no rompe la racha. `holidays.py` cachea los festivos en `holidays/ES_{año}`. `join_session` con plazas en transacción para el script de 50 llamadas. XP al crear prueba (Firestore, cierra V-03) | X16 |
+| B5 | 1,5 | Push al unirse un amigo a tu sesión o al hacer check-in tu compañero de pacto | J17 |
+| B5b | 1,5 | Donación de prueba con Stripe Checkout (móvil y web) + webhook con firma | V18 |
+| B6 | 1,25 | Estado en directo de los participantes de una sesión de «Ahora»; token del WebSocket sin verificar hasta la fase 4 | S19 |
+| B7 + B8 + agente | 1,5 | Ruta de salud, Bruno, registros, diagrama, README, PDF, etiqueta y subagente revisor del servidor | D20 |
+
+Decisiones del 15/12: entrega el 20/12; solo festivos **nacionales** (`global: true`), los regionales más adelante con la comunidad en el perfil; check-in de pacto sin foto en esta fase.

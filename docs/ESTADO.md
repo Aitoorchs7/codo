@@ -15,12 +15,10 @@
 - Nada de código. Sin commit: `docs/fase3.md`, `docs/hitos.md` y este ESTADO
 
 ## Siguiente
-1. B1: typedef de función propio y closure con estado en el proyecto; anotarlos en el README con `map`/`where`/`fold`/`sort` y los callbacks que ya hay
-2. B2: cliente de Open-Meteo (`http`, `fromJson`, timeout, reintento, estados) con URL por `--dart-define`
-3. B3 + B4: `joinSession` (`on_call`) con plazas en `@firestore.transactional` y script de 50 llamadas con y sin transacción
-4. B3: función de Firestore (XP al crear prueba, cierra V-03) y programada (cerrar pactos caducados)
-5. Decidir el caso de Stripe (propuesta: donación de prueba) antes del 25/11
-6. Crear el subagente revisor del servidor (cliente que miente, dos llamadas a la vez)
+Plan por días en `docs/fase3.md` (actualizado 15/12). El B2 es de **festivos (Nager.Date)**, no del tiempo.
+1. B2: tarjeta «Próximos festivos» en Pactos (`http`, `fromJson`, timeout, reintento, estados) con URL en `env.json`
+2. B3 + B4: `pact_check_in` y `close_pact_days` (el servidor decide la fecha y los festivos); `join_session` con plazas y script de 50 llamadas con y sin transacción; XP al crear prueba (cierra V-03)
+3. B5 FCM · B5b Stripe Checkout (donación) · B6 WebSocket · B7/B8 y subagente revisor del servidor
 
 ## Checklist fase 3 (10 puntos; detalle en `docs/fase3.md`)
 - [ ] B1 Funciones como valores (0,5) (hay callbacks y `sort`/`fold`; falta typedef de función, closure y README)
