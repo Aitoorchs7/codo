@@ -221,6 +221,20 @@ Desde Ahora, el icono del mapa abre `SessionsMapScreen`: un mapa de **`flutter_m
 
 ---
 
+### Funciones como valores (fase 3 · B1)
+
+En Dart una función es un valor más: se guarda en una variable, se pasa como parámetro y se devuelve desde otra función. En Codo se usa así:
+
+| Qué | Dónde | Para qué |
+|---|---|---|
+| `typedef` de función propio | `lib/utils/progress_callback.dart` → `ProgressCallback` | Da nombre al tipo «función que recibe el avance (0.0–1.0)». Lo usan `PhotoCompressor.compress` y `NearbySorter.sort` |
+| Callback de hijo a padre | `lib/widgets/codo_nav_bar.dart` → `onSelected` | La barra (hijo) no sabe qué pantalla mostrar: avisa a `HomeScreen` (padre) del índice pulsado y el padre hace `setState` |
+| Closure con estado | `lib/screens/profile/history_screen.dart` → `byCategory(category)` | Devuelve una función filtro que «recuerda» la categoría elegida aunque `byCategory` ya haya terminado |
+| `where` | `history_screen.dart` → `_sessions.where(byCategory(_category))` | Se queda solo con las sesiones de la categoría elegida |
+| `fold` | `history_screen.dart` → `visible.fold(0, (sum, s) => sum + s.durationMinutes)` | Suma los minutos de las sesiones visibles |
+| `map` | `lib/repositories/*_repository.dart` → `snap.docs.map((doc) => doc.data())` | Convierte cada documento de Firestore en un objeto del modelo |
+| `sort` con comparador | `lib/utils/nearby_isolate.dart` → `result.sort((a, b) => a.$2.compareTo(b.$2))` | Ordena las sesiones cercanas de menor a mayor distancia |
+
 ## 🚀 Guía de arranque (en un equipo limpio)
 
 ### Requisitos
