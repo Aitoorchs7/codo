@@ -53,4 +53,5 @@ GoogleService-Info.plist
 *.jks
 key.properties
 .env
+env.json
 .firebase/
