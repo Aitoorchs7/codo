@@ -12,11 +12,12 @@ for line in open(os.path.join(BASE, ".env"), encoding="utf-8"):  # lee functions
     if key and not key.startswith("#"):
         os.environ.setdefault(key, value)
 
-from firebase_admin import firestore, initialize_app  # noqa: E402
+# Cliente de Firestore directo: con FIRESTORE_EMULATOR_HOST va al emulador sin
+# credenciales (firebase_admin.firestore.client() las pide aunque sea el emulador)
+from google.cloud import firestore  # noqa: E402
 
-initialize_app(options={"projectId": "codo-941ac"})
 from pacts import close_day  # noqa: E402
 
 day = date.fromisoformat(sys.argv[1])
-close_day(firestore.client(), day)
+close_day(firestore.Client(project="codo-941ac"), day)
 print(f"Día {day} cerrado")
