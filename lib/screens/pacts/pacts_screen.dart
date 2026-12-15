@@ -4,6 +4,7 @@ import 'package:codo/repositories/pact_repository.dart';
 import 'package:codo/screens/pacts/pact_detail_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:codo/widgets/glass_button.dart';
+import 'package:codo/screens/pacts/holidays_card.dart';
 
 class PactsScreen extends StatefulWidget {
   const PactsScreen({super.key});
@@ -25,39 +26,47 @@ class _PactsScreenState extends State<PactsScreen> {
   @override
   Widget build(BuildContext context) {
     return SafeArea(
-      child: StreamBuilder<List<Pact>>(
-        stream: _pacts,
-        builder: (context, snapshot) {
-          if (snapshot.hasError) {
-            return Center(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const Text('No se pudieron cargar los pactos.'),
-                  const SizedBox(height: 12),
-                  GlassButton(
-                    primary: true,
-                    onPressed: () =>
-                        setState(() => _pacts = _repository.watchPacts()),
-                    child: const Text('Reintentar'),
-                  ),
-                ],
-              ),
-            );
-          }
-          if (snapshot.connectionState == ConnectionState.waiting) {
-            return const Center(child: CircularProgressIndicator());
-          }
-          final pacts = snapshot.data ?? [];
-          if (pacts.isEmpty) {
-            return const Center(child: Text('Todavía no hay pactos.'));
-          }
-          return ListView.builder(
-            padding: const EdgeInsets.all(16),
-            itemCount: pacts.length,
-            itemBuilder: (context, index) => _PactCard(pact: pacts[index]),
-          );
-        },
+      child: Column(
+        children: [
+          const HolidaysCard(),
+          Expanded(
+            child: StreamBuilder<List<Pact>>(
+              stream: _pacts,
+              builder: (context, snapshot) {
+                if (snapshot.hasError) {
+                  return Center(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Text('No se pudieron cargar los pactos.'),
+                        const SizedBox(height: 12),
+                        GlassButton(
+                          primary: true,
+                          onPressed: () => setState(
+                              () => _pacts = _repository.watchPacts()),
+                          child: const Text('Reintentar'),
+                        ),
+                      ],
+                    ),
+                  );
+                }
+                if (snapshot.connectionState == ConnectionState.waiting) {
+                  return const Center(child: CircularProgressIndicator());
+                }
+                final pacts = snapshot.data ?? [];
+                if (pacts.isEmpty) {
+                  return const Center(child: Text('Todavía no hay pactos.'));
+                }
+                return ListView.builder(
+                  padding: const EdgeInsets.all(16),
+                  itemCount: pacts.length,
+                  itemBuilder: (context, index) =>
+                      _PactCard(pact: pacts[index]),
+                );
+              },
+            ),
+          ),
+        ],
       ),
     );
   }
