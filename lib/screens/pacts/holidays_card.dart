@@ -20,7 +20,10 @@ class _HolidaysCardState extends State<HolidaysCard> {
     _holidays = _repository.upcoming(); // una vez: build no puede crear el Future
   }
 
-  void _retry() => setState(() => _holidays = _repository.upcoming());
+  // Con llaves: la flecha devolvería el Future de la asignación y setState no lo admite
+  void _retry() => setState(() {
+        _holidays = _repository.upcoming();
+      });
 
   @override
   Widget build(BuildContext context) {
