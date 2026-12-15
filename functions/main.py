@@ -1,21 +1,10 @@
-# Welcome to Cloud Functions for Firebase for Python!
-# To get started, simply uncomment the below code or create your own.
-# Deploy with `firebase deploy`
-
-from firebase_functions import https_fn
-from firebase_functions.options import set_global_options
+# Punto de entrada: Firebase solo mira este fichero.
+# Cada módulo define sus funciones; aquí se configuran y se importan.
 from firebase_admin import initialize_app
+from firebase_functions.options import set_global_options
 
-# For cost control, you can set the maximum number of containers that can be
-# running at the same time. This helps mitigate the impact of unexpected
-# traffic spikes by instead downgrading performance. This limit is a per-function
-# limit. You can override the limit for each function using the max_instances
-# parameter in the decorator, e.g. @https_fn.on_request(max_instances=5).
+# Control de gasto: como mucho 3 instancias por función, y en Europa
 set_global_options(max_instances=3, region="europe-west1")
+initialize_app()
 
-# initialize_app()
-#
-#
-# @https_fn.on_request()
-# def on_request_example(req: https_fn.Request) -> https_fn.Response:
-#     return https_fn.Response("Hello world!")
+from pacts import pact_check_in, close_pact_days  # noqa: E402,F401
