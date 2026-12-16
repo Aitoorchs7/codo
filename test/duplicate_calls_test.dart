@@ -22,7 +22,11 @@ void main() {
 
     for (var run = 1; run <= 100; run++) {
       // UN solo repositorio, nuevo en cada vuelta (caché vacía), como en la app
-      final repo = WeatherRepository(admin: WeatherAdmin(client: fakeServer()));
+      final repo = WeatherRepository(admin: WeatherAdmin(
+        client: fakeServer(),
+        archiveUrl: 'https://weather.test/archive',
+        forecastUrl: 'https://weather.test/forecast',
+      ));
 
       // Hoy y Ahora piden lo mismo A LA VEZ, sobre el MISMO repositorio
       await Future.wait([

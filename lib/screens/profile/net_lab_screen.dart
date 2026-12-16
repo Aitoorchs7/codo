@@ -137,6 +137,7 @@ class _NetLabScreenState extends State<NetLabScreen>
   }
 
   String _errorText(WeatherError e) => switch (e) {
+        WeatherError.notConfigured => 'Falta configurar la URL del tiempo en env.json.',
         WeatherError.timeout => 'La red tarda demasiado. Reintenta.',
         WeatherError.noConnection => 'Sin conexión. Revisa la red y reintenta.',
         WeatherError.server => 'El servidor ha fallado. Reintenta en un rato.',

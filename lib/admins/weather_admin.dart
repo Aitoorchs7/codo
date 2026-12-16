@@ -5,18 +5,15 @@ import 'weather_failure.dart';
 
 class WeatherAdmin {
   // Se inyecta como los demás admins: en las pruebas se pasa un cliente falso
-  WeatherAdmin({http.Client? client}) : _client = client ?? http.Client();
+  WeatherAdmin({http.Client? client, String? archiveUrl, String? forecastUrl})
+    : _client = client ?? http.Client(),
+      _archiveUrl = archiveUrl ?? const String.fromEnvironment('WEATHER_ARCHIVE_URL'),
+      _forecastUrl = forecastUrl ?? const String.fromEnvironment('WEATHER_FORECAST_URL');
   final http.Client _client;
 
-  // La URL llega por --dart-define; si no se pasa, la pública de Open-Meteo
-  static const _archiveUrl = String.fromEnvironment(
-    'WEATHER_ARCHIVE_URL',
-    defaultValue: 'https://archive-api.open-meteo.com/v1/archive',
-  );
-  static const _forecastUrl = String.fromEnvironment(
-    'WEATHER_FORECAST_URL',
-    defaultValue: 'https://api.open-meteo.com/v1/forecast',
-  );
+  // Las URLs llegan por --dart-define-from-file=env.json; ninguna en el código
+  final String _archiveUrl;
+  final String _forecastUrl;
 
   // Devuelve el JSON como TEXTO: así la red y el jsonDecode se miden por separado
   Future<String> fetchArchiveBody({
@@ -53,6 +50,8 @@ class WeatherAdmin {
 
   // GET común: traduce los errores de red y de servidor a WeatherFailure
   Future<String> _get(Uri uri, Duration timeout) async {
+    // Sin URL configurada no se intenta la petición
+    if (!uri.hasAuthority) throw const WeatherFailure(WeatherError.notConfigured);
     try {
       final response = await _client.get(uri).timeout(timeout);
       if (response.statusCode != 200) {

@@ -141,7 +141,10 @@ class WeatherRepository {
     final pool = RequestPool(
       k: k,
       // Solo se reintenta lo que puede arreglarse solo; un JSON roto seguirá roto
-      shouldRetry: (e) => e is WeatherFailure && e.error != WeatherError.badData,
+      shouldRetry: (e) =>
+          e is WeatherFailure &&
+          e.error != WeatherError.badData &&
+          e.error != WeatherError.notConfigured,
       onChange: onChange == null ? null : () => onChange(tasks),
     );
     final watch = Stopwatch()..start();
