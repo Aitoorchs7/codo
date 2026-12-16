@@ -6,6 +6,7 @@ from firebase_functions import https_fn, scheduler_fn
 from google.cloud.firestore_v1.base_query import FieldFilter
 
 from holidays import holidays_of
+from notify import notify_user
 
 MADRID = ZoneInfo("Europe/Madrid")
 Code = https_fn.FunctionsErrorCode
@@ -28,12 +29,20 @@ def pact_check_in(req: https_fn.CallableRequest) -> dict:
     db = firestore.client()
     today = _today().isoformat()
     pact_ref = db.collection("pacts").document(pact_id)
-    _check_in(db.transaction(), pact_ref, req.auth.uid, today)  # uid del token, no del cuerpo
+    uid = req.auth.uid  # del token, no del cuerpo
+    pact = _check_in(db.transaction(), pact_ref, uid, today)
+    # Aviso al compañero, después de la transacción (dentro se repetiría al reintentar)
+    names = pact.get("memberNames") or {}
+    for member in pact.get("memberIds", []):
+        if member != uid:
+            notify_user(db, member, "¡Te toca!",
+                        f"{names.get(uid, 'Tu compañero')} ya ha hecho su check-in de «{pact.get('title', '')}»",
+                        {"type": "pact_check_in", "targetId": pact_id})
     return {"day": today}
 
 
 @firestore.transactional
-def _check_in(transaction, pact_ref, uid: str, today: str) -> None:
+def _check_in(transaction, pact_ref, uid: str, today: str) -> dict:
     checkin_ref = pact_ref.collection("checkins").document(f"{uid}_{today}")
     # En una transacción se lee todo antes de escribir
     pact_snap = pact_ref.get(transaction=transaction)
@@ -52,6 +61,7 @@ def _check_in(transaction, pact_ref, uid: str, today: str) -> None:
     transaction.set(checkin_ref, {"uid": uid, "day": today,
                                   "createdAt": firestore.SERVER_TIMESTAMP})
     transaction.update(pact_ref, {f"lastCheckIn.{uid}": today})
+    return pact
 
 
 # ── Programada: cada noche cierra el día anterior ────────────────

@@ -6,6 +6,8 @@ from firebase_admin import firestore
 from firebase_functions import https_fn
 from google.api_core import exceptions as gexc
 
+from notify import display_name, notify_user
+
 Code = https_fn.FunctionsErrorCode
 DEFAULT_SEATS = 4  # sesiones creadas antes de que existiera maxParticipants
 ROUNDS = 10  # intentos antes de rendirse cuando hay mucha gente a la vez
@@ -29,15 +31,24 @@ def join_session(req: https_fn.CallableRequest) -> dict:
     # de 50 llamadas enseñe qué falla. Desplegado, este if nunca se cumple
     if data.get("unsafe") is True and os.environ.get("FUNCTIONS_EMULATOR") == "true":
         return _join_unsafe(ref, uid)
-    return _join_with_retry(db, ref, uid)
+    added, session = _join_with_retry(db, ref, uid)
+    # El aviso va después de la transacción: dentro se mandaría una vez por reintento
+    creator = session.get("creatorId")
+    if added and creator and creator != uid:
+        notify_user(db, creator, "Alguien se ha unido",
+                    f"{display_name(db, uid)} se ha unido a «{session.get('description', '')}»",
+                    {"type": "session_join", "targetId": session_id})
+    return {"joined": True}
 
 
-def _join_with_retry(db, ref, uid: str) -> dict:
+def _join_with_retry(db, ref, uid: str) -> tuple[bool, dict]:
+    """Devuelve (si se ha añadido ahora, datos de la sesión)."""
     for attempt in range(ROUNDS):
         # Lectura rápida sin transacción: si ya estás dentro o está llena, se
         # responde sin pelear por el documento (la transacción lo vuelve a mirar)
-        if _new_participants(ref.get(), uid) is None:
-            return {"joined": True}
+        snap = ref.get()
+        if _new_participants(snap, uid) is None:
+            return False, snap.to_dict()
         try:
             return _join(db.transaction(max_attempts=1), ref, uid)
         except (ValueError, gexc.Aborted):
@@ -64,13 +75,14 @@ def _new_participants(snap, uid: str) -> list[str] | None:
 
 
 @firestore.transactional
-def _join(transaction, ref, uid: str) -> dict:
+def _join(transaction, ref, uid: str) -> tuple[bool, dict]:
     # Si otra llamada cambia la sesión entre la lectura y la escritura,
     # Firestore aborta y repite esta función con los datos nuevos
-    new = _new_participants(ref.get(transaction=transaction), uid)
+    snap = ref.get(transaction=transaction)
+    new = _new_participants(snap, uid)
     if new is not None:
         transaction.update(ref, {"participantIds": new})
-    return {"joined": True}
+    return new is not None, snap.to_dict()
 
 
 def _join_unsafe(ref, uid: str) -> dict:
