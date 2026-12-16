@@ -23,7 +23,11 @@ class LiveSession {
     this.longitude,
     this.locationAt,
     this.endedAt,
+    this.maxParticipants = defaultSeats,
   });
+
+  // Plazas de una sesión si no se dice otra cosa (el servidor usa el mismo número)
+  static const defaultSeats = 4;
   final String id;
   final String creatorId;
   final String creatorName;
@@ -38,6 +42,9 @@ class LiveSession {
   final double? longitude;
   final DateTime? locationAt;
   final DateTime? endedAt;
+  final int maxParticipants; // plazas, contando al creador
+
+  int get seatsLeft => (maxParticipants - participantIds.length).clamp(0, maxParticipants);
 
   factory LiveSession.fromFirestore(
     DocumentSnapshot<Map<String, dynamic>> snapshot,
@@ -72,6 +79,7 @@ class LiveSession {
       latitude: location is GeoPoint ? location.latitude : null,
       longitude: location is GeoPoint ? location.longitude : null,
       locationAt: readOptionalDate(data['locationAt']),
+      maxParticipants: readInt(data['maxParticipants'], fallback: defaultSeats),
     );
   }
 
@@ -86,6 +94,7 @@ class LiveSession {
       'visibility': visibility.name,
       'status': status.name,
       'participantIds': participantIds,
+      'maxParticipants': maxParticipants,
       'endedAt': endedAt == null ? null : Timestamp.fromDate(endedAt!),
       // La ubicación solo se escribe si existe
       if (latitude != null && longitude != null) ...{

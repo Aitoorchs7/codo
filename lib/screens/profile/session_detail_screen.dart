@@ -1,7 +1,9 @@
+import 'package:codo/admins/join_failure.dart';
 import 'package:codo/models/live_session.dart';
 import 'package:codo/models/proof.dart';
 import 'package:codo/repositories/live_session_repository.dart';
 import 'package:codo/repositories/session_failure.dart';
+import 'package:codo/widgets/glass_button.dart';
 import 'package:flutter/material.dart';
 
 class SessionDetailArgs {
@@ -22,12 +24,56 @@ class SessionDetailScreen extends StatefulWidget {
 class _SessionDetailScreenState extends State<SessionDetailScreen> {
   final _repository = LiveSessionRepository();
   late Future<Proof?> _proof;
+  String? _uid; // null hasta saber quién eres: mientras, no se ofrece unirse
+  bool _joining = false; // evita el doble toque mientras responde el servidor
+  bool _joined = false;
 
   @override
   void initState() {
     super.initState();
     _load();
+    _repository.currentUid().then((uid) {
+      if (mounted) setState(() => _uid = uid);
+    });
   }
+
+  bool get _canJoin {
+    final s = widget.session;
+    return _uid != null &&
+        !_joined &&
+        s.status == SessionStatus.active &&
+        !s.participantIds.contains(_uid);
+  }
+
+  Future<void> _join() async {
+    setState(() => _joining = true);
+    String message;
+    try {
+      await _repository.joinSession(widget.session.id);
+      _joined = true;
+      message = '¡Dentro! Ya formas parte de la sesión.';
+    } on JoinFailure catch (e) {
+      message = _joinErrorText(e.error);
+    }
+    if (!mounted) return;
+    setState(() {
+      _joining = false;
+      if (_joined) _load(); // ahora eres participante: la prueba ya se puede leer
+    });
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  String _joinErrorText(JoinError error) => switch (error) {
+    JoinError.full => 'La sesión está llena.',
+    JoinError.ended => 'La sesión ya terminó.',
+    JoinError.notFound => 'La sesión ya no existe.',
+    JoinError.signedOut => 'Tu sesión ha caducado. Vuelve a entrar.',
+    JoinError.tooBusy => 'Mucha gente a la vez. Inténtalo de nuevo.',
+    JoinError.network => 'Sin conexión. Inténtalo de nuevo.',
+    JoinError.unknown => 'No se pudo unir. Inténtalo de nuevo.',
+  };
 
   // La prueba del creador; si no eres participante, las reglas la deniegan
   void _load() => _proof = _repository.getProof(widget.session.id, widget.session.creatorId);
@@ -45,6 +91,17 @@ class _SessionDetailScreenState extends State<SessionDetailScreen> {
           const SizedBox(height: 4),
           Text('${d.day}/${d.month}/${d.year} · ${s.durationMinutes} min · '
               '${s.status == SessionStatus.active ? 'En curso' : 'Terminada'}'),
+          const SizedBox(height: 4),
+          Text('Participantes: ${s.participantIds.length + (_joined ? 1 : 0)}'
+              ' de ${s.maxParticipants}'),
+          if (_canJoin) ...[
+            const SizedBox(height: 12),
+            GlassButton(
+              primary: true,
+              onPressed: _joining || s.seatsLeft == 0 ? null : _join,
+              child: Text(s.seatsLeft == 0 ? 'Sesión llena' : 'Unirme'),
+            ),
+          ],
           const SizedBox(height: 16),
           Text('Prueba', style: Theme.of(context).textTheme.titleMedium),
           const SizedBox(height: 8),

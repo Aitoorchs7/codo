@@ -2,16 +2,31 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:codo/admins/auth_service.dart';
 import 'package:codo/admins/firestore_admin.dart';
+import 'package:codo/admins/session_functions_admin.dart';
 import 'package:codo/models/live_session.dart';
 import 'package:codo/models/proof.dart';
 import 'package:codo/repositories/session_failure.dart';
 
 class LiveSessionRepository {
-  LiveSessionRepository({FirestoreAdmin? admin})
-    : _admin = admin ?? FirestoreAdmin();
+  LiveSessionRepository({
+    FirestoreAdmin? admin,
+    AuthService? auth,
+    SessionFunctionsAdmin? functions,
+  }) : _admin = admin ?? FirestoreAdmin(),
+       _auth = auth ?? AuthService(),
+       _functions = functions ?? SessionFunctionsAdmin();
 
   final FirestoreAdmin _admin;
+  final AuthService _auth;
+  final SessionFunctionsAdmin _functions;
+
+  // uid de quien usa la app, para que la pantalla sepa si ya está dentro
+  Future<String?> currentUid() async => (await _auth.currentUser())?.uid;
+
+  // Unirse lo decide el servidor (plazas en una transacción); lanza JoinFailure
+  Future<void> joinSession(String sessionId) => _functions.join(sessionId);
 
   // Pequeña a propósito: cada usuario de prueba tiene 6 sesiones → 2 páginas (4 + 2)
   static const historyPageSize = 4;

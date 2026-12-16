@@ -21,13 +21,18 @@ service cloud.firestore {
       allow create: if request.auth != null
         && request.resource.data.creatorId == request.auth.uid
         && request.resource.data.participantIds == [request.auth.uid]
+        // Plazas al crear; después nadie las cambia (no están en la lista de update)
+        && request.resource.data.maxParticipants is int
+        && request.resource.data.maxParticipants >= 2
+        && request.resource.data.maxParticipants <= 10
         && request.resource.data.description is string
         && request.resource.data.description.size() > 0
         && request.resource.data.description.size() <= 140
         && request.resource.data.durationMinutes is int
         && request.resource.data.durationMinutes > 0
         && request.resource.data.durationMinutes <= 480;
-      // Solo el creador edita, solo estos campos y con valores válidos
+      // Solo el creador edita, solo estos campos y con valores válidos.
+      // participantIds no está: para unirse se llama a join_session (servidor)
       allow update: if request.auth != null
         && resource.data.creatorId == request.auth.uid
         && request.resource.data.diff(resource.data).affectedKeys()
