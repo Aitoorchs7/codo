@@ -8,3 +8,4 @@ set_global_options(max_instances=3, region="europe-west1")
 initialize_app()
 
 from pacts import pact_check_in, close_pact_days  # noqa: E402,F401
+from sessions import join_session  # noqa: E402,F401
