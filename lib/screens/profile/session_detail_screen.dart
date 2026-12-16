@@ -54,12 +54,12 @@ class _SessionDetailScreenState extends State<SessionDetailScreen> {
       message = '¡Dentro! Ya formas parte de la sesión.';
     } on JoinFailure catch (e) {
       message = _joinErrorText(e.error);
+    } finally {
+      // Pase lo que pase, el botón no se queda bloqueado
+      if (mounted) setState(() => _joining = false);
     }
     if (!mounted) return;
-    setState(() {
-      _joining = false;
-      if (_joined) _load(); // ahora eres participante: la prueba ya se puede leer
-    });
+    if (_joined) setState(_load); // ahora eres participante: la prueba ya se puede leer
     ScaffoldMessenger.of(
       context,
     ).showSnackBar(SnackBar(content: Text(message)));

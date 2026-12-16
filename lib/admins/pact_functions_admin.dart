@@ -1,6 +1,10 @@
 import 'package:cloud_functions/cloud_functions.dart';
 import 'package:codo/admins/pact_failure.dart';
 
+// Sin red la llamada podría esperar 70 s: a los 15 s se da por perdida
+// (llega como 'deadline-exceeded' → network)
+final _options = HttpsCallableOptions(timeout: const Duration(seconds: 15));
+
 // Envuelve las Cloud Functions de pactos (región europe-west1, como en main.py)
 class PactFunctionsAdmin {
   PactFunctionsAdmin({FirebaseFunctions? functions})
@@ -13,7 +17,7 @@ class PactFunctionsAdmin {
   Future<String> checkIn(String pactId) async {
     try {
       final result = await _functions
-          .httpsCallable('pact_check_in')
+          .httpsCallable('pact_check_in', options: _options)
           .call<Object?>({'pactId': pactId});
       final data = result.data;
       final day = data is Map ? data['day'] : null;
@@ -21,6 +25,11 @@ class PactFunctionsAdmin {
       return day;
     } on FirebaseFunctionsException catch (e) {
       throw PactFailure(mapPactError(e.code));
+    } on PactFailure {
+      rethrow;
+    } on Exception {
+      // Cualquier otro fallo del SDK: nunca sale un error crudo hacia la pantalla
+      throw const PactFailure(PactError.unknown);
     }
   }
 }

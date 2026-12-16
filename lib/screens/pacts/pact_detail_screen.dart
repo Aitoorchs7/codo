@@ -37,9 +37,11 @@ class _PactDetailScreenState extends State<PactDetailScreen> {
     } on PactFailure catch (e) {
       if (e.error == PactError.alreadyDone) _doneToday = true;
       message = _errorText(e.error);
+    } finally {
+      // Pase lo que pase, el botón no se queda bloqueado
+      if (mounted) setState(() => _sending = false);
     }
     if (!mounted) return;
-    setState(() => _sending = false);
     ScaffoldMessenger.of(
       context,
     ).showSnackBar(SnackBar(content: Text(message)));
