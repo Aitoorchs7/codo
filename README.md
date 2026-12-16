@@ -235,6 +235,53 @@ En Dart una función es un valor más: se guarda en una variable, se pasa como p
 | `map` | `lib/repositories/*_repository.dart` → `snap.docs.map((doc) => doc.data())` | Convierte cada documento de Firestore en un objeto del modelo |
 | `sort` con comparador | `lib/utils/nearby_isolate.dart` → `result.sort((a, b) => a.$2.compareTo(b.$2))` | Ordena las sesiones cercanas de menor a mayor distancia |
 
+### Festivos desde una API pública (fase 3 · B2)
+
+La tarjeta «Próximos festivos» de Pactos lee [Nager.Date](https://date.nager.at) (`GET /api/v3/PublicHolidays/{año}/ES`, sin clave). Solo se muestran los nacionales (`global: true`): en un festivo nacional el pacto no se rompe.
+
+- **Capas:** `HolidaysAdmin` hace la petición `http` con 8 s de límite y traduce los fallos al enum `HolidaysError`. `HolidaysRepository` convierte el JSON con `Holiday.fromJson`, filtra los festivos desde hoy y reintenta **una** vez, salvo si los datos vienen mal o falta la URL, porque reintentar no lo arregla. `HolidaysCard` pinta los cuatro estados: cargando, error con Reintentar, vacío y datos.
+- **La URL no está en el código:** sale de `String.fromEnvironment('HOLIDAYS_API_URL')`, que se rellena con `--dart-define-from-file=env.json` (ver «Ejecutar»).
+- **Quién decide si hoy es festivo:** el servidor, no la app. La tarjeta solo informa; la racha la cierra `close_pact_days` con su propio reloj, así que cambiar la fecha del móvil no sirve de nada.
+
+### El servidor: Cloud Functions en Python (fase 3 · B3)
+
+**Por qué FaaS (Cloud Functions de Firebase):** Firebase ya está en la app (Auth y Firestore). Las funciones reciben el usuario verificado sin código extra, escriben en Firestore con el Admin SDK y no hay ningún servidor que mantener. Solo cuestan cuando se ejecutan. Están en **Python 3.14**, en `europe-west1` y con `max_instances=3` para limitar el gasto (plan Blaze con alerta de 5 €).
+
+| Función | Tipo | Qué hace | Fichero |
+|---|---|---|---|
+| `pact_check_in` | HTTP (`on_call`) | Marca «hecho hoy» en un pacto. El **día lo pone el servidor** (Europe/Madrid), la app solo manda el `pactId`. Comprueba que eres miembro, que el pacto sigue activo y que no lo has marcado ya, todo en una transacción | `functions/pacts.py` |
+| `join_session` | HTTP (`on_call`) | Te une a una sesión de «Ahora» si quedan plazas (ver B4) | `functions/sessions.py` |
+| `on_proof_created` | Disparador de Firestore | Al subir la foto de prueba (`live_sessions/{id}/proofs/{uid}`) suma 20 XP al perfil, una sola vez por sesión y usuario | `functions/xp.py` |
+| `close_pact_days` | Programada (00:05, Europe/Madrid) | Cierra el día anterior de cada pacto activo: si los dos hicieron check-in o fue **festivo nacional**, suma el día; si no, el pacto se rompe | `functions/pacts.py` |
+
+- **Seguridad:** todas exigen sesión iniciada y sacan el uid del token, nunca del cuerpo de la petición. Las reglas de Firestore impiden que la app escriba pactos, se meta en `participantIds` o se cambie la XP y las medallas: eso solo lo hace el servidor.
+- **XP idempotente:** Firestore puede entregar el mismo evento dos veces, y una prueba se puede borrar y volver a subir. La función guarda la marca `xp_awards/{sesión}_{uid}` en la misma transacción que suma la XP; si la marca existe, no suma.
+- **Festivos cacheados:** `holidays.py` pide el año a Nager.Date una vez (10 s de límite y un reintento) y lo guarda en `holidays/ES_{año}`. El resto de noches lo lee de Firestore.
+- **Errores:** la función responde con códigos de `HttpsError` (`already-exists`, `resource-exhausted`…). La app los traduce a un enum (`PactError`, `JoinError`) y la pantalla decide el texto.
+
+### Transacción en el servidor: unirse a una sesión con plazas (fase 3 · B4)
+
+Cada sesión tiene `maxParticipants` (de 2 a 10, el creador incluido). `join_session` lee la sesión y añade al usuario **dentro de una transacción** (`@firestore.transactional`): si otra llamada cambia la sesión entre la lectura y la escritura, Firestore aborta y la función lo vuelve a intentar con los datos nuevos. Si hay mucha gente a la vez, cada reintento espera un tiempo al azar que se duplica (0,1 s, 0,2 s, 0,4 s…) para que los que chocaron no vuelvan a chocar; tras 10 intentos responde «inténtalo de nuevo» (`aborted`). Unirse dos veces no duplica: la segunda llamada responde que ya estás dentro.
+
+**Prueba de carga** (`functions/scripts/join_50.py`): 50 usuarios a la vez contra una sesión de 10 plazas (9 libres), con transacción y sin ella:
+
+| | Respuestas | Creen estar dentro | Dentro de verdad | Resultado |
+|---|---|---|---|---|
+| Con transacción | 9 dentro · 21 llena · 20 reintentar | 9 | 9 | Correcto: ni se pierde ni sobra nadie |
+| Sin transacción | 50 dentro | 50 | 1 | Fallo: cada escritura pisa la anterior |
+
+El modo sin transacción solo existe con `FUNCTIONS_EMULATOR == "true"`; desplegado no se puede activar.
+
+**Por qué en el servidor y no en el móvil:**
+- El móvil no es de fiar: puede saltarse la comprobación de plazas, mandar el uid de otro o cambiar la hora. En el servidor el uid sale del token y la fecha del reloj del servidor.
+- La regla está en un solo sitio. Si mañana cambia (lista de espera, solo amigos), se cambia la función sin publicar otra versión de la app.
+- Las reglas de Firestore dicen *quién* puede escribir, pero no pueden reintentar, esperar ni contar con lo que otro cliente está escribiendo en ese momento.
+
+**Firestore frente a una base de datos relacional para esta operación:**
+- **Lo que da Firestore:** transacciones con reintento automático, escuchas en tiempo real (la lista de participantes se actualiza sola en todos los móviles) y escalado sin administrar nada.
+- **Lo que no da:** no hay `CHECK`, `UNIQUE` ni claves ajenas, así que «no más de N» y «sin duplicados» los tiene que comprobar el código. Tampoco hay un `UPDATE … WHERE ocupadas < max` atómico en una sola orden: hay que leer y luego escribir. Además, un único documento que todos escriben a la vez es un punto caliente: con 50 a la vez muchas transacciones chocan, como se ve en la tabla.
+- **En una relacional (PostgreSQL)** bastaría `UPDATE sesiones SET ocupadas = ocupadas + 1 WHERE id = $1 AND ocupadas < max`, que es atómico, y una tabla `participantes` con `UNIQUE (sesion_id, usuario_id)` para impedir duplicados. El bloqueo de fila (`SELECT … FOR UPDATE`) pone en cola a los demás en vez de abortarlos.
+
 ## 🚀 Guía de arranque (en un equipo limpio)
 
 ### Requisitos
@@ -272,23 +319,38 @@ La app necesita dos ficheros que **no están en el repositorio** (ver la tabla d
   
 ### Ejecutar
 ```bash
-flutter run              # emulador o móvil Android
-flutter run -d chrome    # navegador
-flutter test             # pruebas
+flutter run --dart-define-from-file=env.json              # emulador o móvil Android
+flutter run -d chrome --dart-define-from-file=env.json    # navegador
+flutter test                                              # pruebas
 ```
+`env.json` lleva la URL de la API de festivos. No está en el repositorio: cópialo de la plantilla con `cp env.example.json env.json`. Sin él la app funciona, pero la tarjeta de festivos avisa de que falta la URL.
 **Primer arranque:** en la pantalla de acceso, regístrate con un correo y una contraseña. Se crea tu perfil en `users/{uid}` y entras en la app.
 
 ### Ejecutar contra los emuladores de Firebase (sin tocar la nube)
 Requisitos: [Firebase CLI](https://firebase.google.com/docs/cli) (`npm install -g firebase-tools`) y Java 11 o superior, que necesitan los emuladores.
 
 ```bash
-# 1. Arranca Auth (9099) y Firestore (8080) con los datos de prueba del repositorio
+# 0. Una vez: entorno de Python de las funciones y su configuración
+cd functions
+py -3.14 -m venv venv
+venv\Scripts\pip install -r requirements.txt
+copy .env.example .env
+cd ..
+
+# 1. Arranca Auth (9099), Firestore (8080) y Functions (5001) con los datos de prueba
 firebase emulators:start --import=emulator-data
 
 # 2. En otra terminal, la app conectada a los emuladores
-flutter run --dart-define=USE_EMULATORS=true              # Android
-flutter run -d chrome --dart-define=USE_EMULATORS=true    # navegador
+flutter run --dart-define-from-file=env.json --dart-define=USE_EMULATORS=true              # Android
+flutter run -d chrome --dart-define-from-file=env.json --dart-define=USE_EMULATORS=true    # navegador
 ```
+
+**Scripts del servidor** (con los emuladores encendidos, desde `functions/`):
+| Script | Para qué |
+|---|---|
+| `venv\Scripts\python scripts\seed_pacts.py` | Crea 4 pactos de prueba entre los usuarios de `emulator-data` (la app ya no puede escribir pactos). Se puede repetir |
+| `venv\Scripts\python scripts\run_close_day.py 2026-12-25` | Ejecuta a mano el cierre de un día. **El emulador no ejecuta funciones programadas** (no tiene Pub/Sub), así que `close_pact_days` se prueba así |
+| `venv\Scripts\python scripts\join_50.py` | Prueba de carga del B4. Por defecto 50 hilos ejecutan el código de `sessions.py` contra el emulador de Firestore, porque el emulador de Functions arranca un proceso por petición y con 50 a la vez se queda colgado. Con `--http` llama a la función (`JOIN_URL` para la desplegada) |
 
 - **Cómo se elige el entorno:** `main.dart` lee la bandera de compilación con `bool.fromEnvironment('USE_EMULATORS')`. Sin la bandera, la app va a la nube; nunca hay un booleano que cambiar a mano en el código. En Android usa `10.0.2.2` (la dirección del ordenador visto desde el emulador) y en web `localhost`.
 - **Datos de prueba:** `emulator-data/` (en el repositorio) trae usuarios de Auth y las sesiones de Firestore. Se cargan con el `--import` del paso 1, un solo comando.
@@ -311,7 +373,9 @@ firebase deploy --only hosting
 | `android/app/google-services.json` | Conectar Android con Firebase | Identifica el proyecto de Firebase; se mantiene fuera por seguridad |
 | `lib/firebase_options.dart` | Datos del proyecto Firebase para todas las plataformas (lo genera `flutterfire configure`) | Identifica el proyecto de Firebase; se mantiene fuera por seguridad |
 | `android/key.properties`, `*.jks` | Firmar el .aab de release | Quien tenga la clave podría publicar versiones en mi nombre |
-| `.env` | URLs y claves del servicio propio | Son credenciales |
+| `env.json` | URL de la API de festivos para `--dart-define-from-file` (plantilla: `env.example.json`) | La configuración se separa del código; cada entorno pone la suya |
+| `functions/.env` | Configuración de las funciones (plantilla: `functions/.env.example`) | Mismo motivo; las claves secretas (Stripe) irán como secretos de Functions, nunca aquí |
+| `functions/venv/` | Entorno de Python local | Se recrea con `pip install -r requirements.txt` |
 
 ---
 
