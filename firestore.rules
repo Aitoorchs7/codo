@@ -5,8 +5,12 @@ service cloud.firestore {
     match /users/{uid} {
       allow read, write: if request.auth != null && request.auth.uid == uid;
     }
+    // Pactos: solo los leen sus miembros y nadie los escribe desde la app.
+    // El check-in, el cierre diario y la subcolección checkins los escribe el servidor
     match /pacts/{id} {
-      allow read: if request.auth != null; // TEMPORAL: solo para subir el seed
+      allow read: if request.auth != null
+        && request.auth.uid in resource.data.memberIds;
+      allow write: if false;
     }
     match /badges/{id} {
       allow read: if request.auth != null; // TEMPORAL: solo para subir el seed

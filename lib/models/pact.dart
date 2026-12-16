@@ -16,6 +16,7 @@ class Pact {
     this.status = PactStatus.active,
     this.startDay = '',
     this.lastCheckIn = const {},
+    this.memberNames = const {},
   });
 
   final String id;
@@ -28,10 +29,34 @@ class Pact {
   final PactStatus status;
   final String startDay; // 'AAAA-MM-DD', lo pone el servidor
   final Map<String, String> lastCheckIn; // uid → último día marcado
+  final Map<String, String> memberNames; // uid → nombre visible
 
   // Progreso entre 0 y 1 para la barra. Con 0 días totales no se divide.
   double get progress =>
       daysTotal <= 0 ? 0 : (daysDone / daysTotal).clamp(0.0, 1.0).toDouble();
+
+  bool get isActive => status == PactStatus.active;
+
+  // El mismo pacto visto por [uid]: el compañero es el otro miembro.
+  // Si no hay nombre para él, se queda el partnerName guardado
+  Pact forViewer(String uid) {
+    final others = memberIds.where((id) => id != uid);
+    final name = others.isEmpty ? null : memberNames[others.first];
+    if (name == null) return this;
+    return Pact(
+      id: id,
+      title: title,
+      partnerName: name,
+      daysDone: daysDone,
+      daysTotal: daysTotal,
+      createdAt: createdAt,
+      memberIds: memberIds,
+      status: status,
+      startDay: startDay,
+      lastCheckIn: lastCheckIn,
+      memberNames: memberNames,
+    );
+  }
 
   factory Pact.fromFirestore(
     DocumentSnapshot<Map<String, dynamic>> snapshot,
@@ -50,6 +75,7 @@ class Pact {
       status: readEnum(data['status'], PactStatus.values, PactStatus.broken),
       startDay: readString(data['startDay']),
       lastCheckIn: readStringMap(data['lastCheckIn']),
+      memberNames: readStringMap(data['memberNames']),
     );
   }
 
@@ -64,6 +90,7 @@ class Pact {
       'status': status.name,
       'startDay': startDay,
       'lastCheckIn': lastCheckIn,
+      'memberNames': memberNames,
     };
   }
 }

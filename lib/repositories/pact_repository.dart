@@ -23,7 +23,10 @@ class PactRepository {
         .where('memberIds', arrayContains: user.uid)
         .orderBy('createdAt', descending: true)
         .snapshots()
-        .map((snap) => snap.docs.map((doc) => doc.data()).toList());
+        .map(
+          (snap) =>
+              snap.docs.map((doc) => doc.data().forViewer(user.uid)).toList(),
+        );
   });
 
   // El servidor apunta el día; aquí no se manda ninguna fecha
