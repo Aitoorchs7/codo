@@ -90,6 +90,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
             child: const Text('Mi historial'),
           ),
           const SizedBox(height: 12),
+          GlassButton(
+            onPressed: () => Navigator.pushNamed(context, AppRoutes.donate),
+            child: const Text('Apoyar Codo'),
+          ),
+          const SizedBox(height: 12),
           // Laboratorio de AI2: solo en debug y profile, nunca en la versión publicada
           if (!kReleaseMode) ...[
             GlassButton(

@@ -44,6 +44,12 @@ service cloud.firestore {
         && request.auth.uid in resource.data.memberIds;
       allow write: if false;
     }
+    // Donaciones (B5b): cada uno ve las suyas; solo el servidor las crea y
+    // las marca como pagadas, cuando Stripe lo confirma con un webhook firmado
+    match /donations/{id} {
+      allow read: if request.auth != null && resource.data.uid == request.auth.uid;
+      allow write: if false;
+    }
     match /badges/{id} {
       allow read: if request.auth != null; // TEMPORAL: solo para subir el seed
     }

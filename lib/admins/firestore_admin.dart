@@ -1,4 +1,5 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:codo/models/donation.dart';
 import 'package:codo/models/live_session.dart';
 import 'package:codo/models/medal.dart';
 import 'package:codo/models/pact.dart';
@@ -23,6 +24,14 @@ class FirestoreAdmin {
       .withConverter<Pact>(
         fromFirestore: Pact.fromFirestore,
         toFirestore: (pact, _) => pact.toFirestore(),
+      );
+
+  // Solo lectura: las donaciones las escribe el servidor
+  CollectionReference<Donation> get donations => _db
+      .collection('donations')
+      .withConverter<Donation>(
+        fromFirestore: Donation.fromFirestore,
+        toFirestore: (_, _) => throw UnsupportedError('Solo el servidor escribe donaciones'),
       );
 
   CollectionReference<Medal> get medals => _db
