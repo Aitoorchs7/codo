@@ -8,6 +8,8 @@ import 'package:codo/repositories/live_session_repository.dart';
 import 'package:codo/repositories/profile_repository.dart';
 import 'package:codo/repositories/session_failure.dart';
 import 'package:codo/screens/now/session_labels.dart';
+import 'package:codo/repositories/notifications_repository.dart';
+import 'package:codo/widgets/push_prompt.dart';
 import 'package:flutter/material.dart';
 
 class CreateSessionScreen extends StatefulWidget {
@@ -28,9 +30,11 @@ class _CreateSessionScreenState extends State<CreateSessionScreen> {
   final _location = LocationAdmin();
   var _saving = false;
   final _profiles = ProfileRepository();
+  final _notifications = NotificationsRepository();
 
   @override
   void dispose() {
+    _notifications.dispose();
     _description.dispose();
     _minutes.dispose();
     super.dispose();
@@ -69,6 +73,13 @@ class _CreateSessionScreenState extends State<CreateSessionScreen> {
           // Sin red, Firestore guarda la escritura y no responde hasta que vuelve:
           // no dejamos la pantalla esperando para siempre
           .timeout(const Duration(seconds: 10));
+      if (!mounted) return;
+      // Justo ahora se entiende para qué sirve el aviso
+      await askForPush(
+        context,
+        _notifications,
+        reason: 'Te avisamos cuando alguien se una a tu sesión.',
+      );
       if (!mounted) return;
       Navigator.pop(context);
     } on TimeoutException {

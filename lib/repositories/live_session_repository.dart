@@ -25,6 +25,10 @@ class LiveSessionRepository {
   // uid de quien usa la app, para que la pantalla sepa si ya está dentro
   Future<String?> currentUid() async => (await _auth.currentUser())?.uid;
 
+  // Una sesión por id (para abrirla desde una notificación); null si no existe
+  Future<LiveSession?> getSession(String id) =>
+      _guard(() async => (await _admin.liveSessions.doc(id).get()).data());
+
   // Unirse lo decide el servidor (plazas en una transacción); lanza JoinFailure
   Future<void> joinSession(String sessionId) => _functions.join(sessionId);
 

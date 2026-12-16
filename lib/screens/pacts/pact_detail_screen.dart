@@ -1,7 +1,9 @@
 import 'package:codo/admins/pact_failure.dart';
 import 'package:codo/models/pact.dart';
+import 'package:codo/repositories/notifications_repository.dart';
 import 'package:codo/repositories/pact_repository.dart';
 import 'package:codo/widgets/glass_button.dart';
+import 'package:codo/widgets/push_prompt.dart';
 import 'package:flutter/material.dart';
 
 class PactDetailArgs {
@@ -21,6 +23,7 @@ class PactDetailScreen extends StatefulWidget {
 
 class _PactDetailScreenState extends State<PactDetailScreen> {
   final _repository = PactRepository();
+  final _notifications = NotificationsRepository();
   bool _sending = false; // evita el doble toque mientras responde el servidor
   bool _doneToday = false; // el servidor ya tiene apuntado el día de hoy
 
@@ -40,6 +43,21 @@ class _PactDetailScreenState extends State<PactDetailScreen> {
     ScaffoldMessenger.of(
       context,
     ).showSnackBar(SnackBar(content: Text(message)));
+    // Justo ahora se entiende para qué sirve el aviso
+    if (_doneToday) {
+      await askForPush(
+        context,
+        _notifications,
+        reason:
+            'Te avisamos cuando ${widget.args.pact.partnerName} haga su check-in.',
+      );
+    }
+  }
+
+  @override
+  void dispose() {
+    _notifications.dispose();
+    super.dispose();
   }
 
   String _errorText(PactError error) => switch (error) {

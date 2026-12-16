@@ -24,10 +24,13 @@ service cloud.firestore {
         && request.resource.data.badges == []
         && validText('photoUrl', 500)
         && validText('bio', 160);
-      // Después: solo nombre, foto y bio
+      // Después: solo nombre, foto, bio y los tokens de notificaciones (B5)
       allow update: if isOwner()
         && request.resource.data.diff(resource.data).affectedKeys()
-             .hasOnly(['displayName', 'photoUrl', 'bio'])
+             .hasOnly(['displayName', 'photoUrl', 'bio', 'fcmTokens'])
+        && (!('fcmTokens' in request.resource.data)
+            || (request.resource.data.fcmTokens is list
+                && request.resource.data.fcmTokens.size() <= 10))
         && request.resource.data.displayName is string
         && request.resource.data.displayName.size() > 0
         && request.resource.data.displayName.size() <= 64

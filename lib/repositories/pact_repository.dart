@@ -29,6 +29,13 @@ class PactRepository {
         );
   });
 
+  // Un pacto por id (para abrirlo desde una notificación); null si no existe
+  Future<Pact?> getPact(String id) async {
+    final uid = (await _auth.currentUser())?.uid;
+    final pact = (await _admin.pacts.doc(id).get()).data();
+    return uid == null ? pact : pact?.forViewer(uid);
+  }
+
   // El servidor apunta el día; aquí no se manda ninguna fecha
   Future<String> checkIn(String pactId) => _functions.checkIn(pactId);
 }
