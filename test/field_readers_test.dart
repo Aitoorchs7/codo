@@ -5,6 +5,15 @@ import 'package:flutter_test/flutter_test.dart';
 
 void main() {
   group('field readers', () {
+
+    test('readStringMap keeps only String keys and values', () {
+      expect(readStringMap({'a': '2026-12-16', 'b': 3, 4: 'x'}), {'a': '2026-12-16'});
+    });
+
+    test('readStringMap returns an empty map when the value is not a Map', () {
+      expect(readStringMap(null), isEmpty);
+      expect(readStringMap('roto'), isEmpty);
+    });
     test('readString returns the value when it is a String', () {
       expect(readString('hola'), 'hola');
     });

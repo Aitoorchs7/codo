@@ -1,4 +1,5 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:cloud_functions/cloud_functions.dart';
 import 'package:codo/app/app.dart';
 import 'package:codo/firebase_options.dart';
 import 'package:codo/utils/example_data.dart';
@@ -25,6 +26,9 @@ Future<void> main() async {
         : 'localhost';
     await FirebaseAuth.instance.useAuthEmulator(host, 9099);
     FirebaseFirestore.instance.useFirestoreEmulator(host, 8080);
+    // Misma región que las funciones, para que sea la misma instancia que usa el admin
+    FirebaseFunctions.instanceFor(region: 'europe-west1')
+        .useFunctionsEmulator(host, 5001);
     if (const bool.fromEnvironment('SEED_DATA')) await seedLiveSessions();
   }
   // google_sign_in solo existe en móvil (y web, que no lo necesita aquí);

@@ -1,6 +1,9 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:codo/models/field_readers.dart';
 
+// Estado del pacto; solo lo cambia el servidor
+enum PactStatus { active, broken, completed }
+
 class Pact {
   const Pact({
     required this.id,
@@ -9,6 +12,10 @@ class Pact {
     required this.daysDone,
     required this.daysTotal,
     required this.createdAt,
+    this.memberIds = const [],
+    this.status = PactStatus.active,
+    this.startDay = '',
+    this.lastCheckIn = const {},
   });
 
   final String id;
@@ -17,6 +24,10 @@ class Pact {
   final int daysDone;
   final int daysTotal;
   final DateTime createdAt;
+  final List<String> memberIds;
+  final PactStatus status;
+  final String startDay; // 'AAAA-MM-DD', lo pone el servidor
+  final Map<String, String> lastCheckIn; // uid → último día marcado
 
   // Progreso entre 0 y 1 para la barra. Con 0 días totales no se divide.
   double get progress =>
@@ -34,6 +45,11 @@ class Pact {
       daysDone: readInt(data['daysDone']),
       daysTotal: readInt(data['daysTotal']),
       createdAt: readDate(data['createdAt']),
+      memberIds: readStringList(data['memberIds']),
+      // Si el estado no se reconoce, se trata como roto: así no se ofrece el botón
+      status: readEnum(data['status'], PactStatus.values, PactStatus.broken),
+      startDay: readString(data['startDay']),
+      lastCheckIn: readStringMap(data['lastCheckIn']),
     );
   }
 
@@ -44,6 +60,10 @@ class Pact {
       'daysDone': daysDone,
       'daysTotal': daysTotal,
       'createdAt': Timestamp.fromDate(createdAt),
+      'memberIds': memberIds,
+      'status': status.name,
+      'startDay': startDay,
+      'lastCheckIn': lastCheckIn,
     };
   }
 }

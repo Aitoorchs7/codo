@@ -1,13 +1,31 @@
+import 'package:codo/admins/auth_service.dart';
 import 'package:codo/admins/firestore_admin.dart';
+import 'package:codo/admins/pact_functions_admin.dart';
 import 'package:codo/models/pact.dart';
 
 class PactRepository {
-  PactRepository({FirestoreAdmin? admin}) : _admin = admin ?? FirestoreAdmin();
+  PactRepository({
+    FirestoreAdmin? admin,
+    AuthService? auth,
+    PactFunctionsAdmin? functions,
+  }) : _admin = admin ?? FirestoreAdmin(),
+       _auth = auth ?? AuthService(),
+       _functions = functions ?? PactFunctionsAdmin();
 
   final FirestoreAdmin _admin;
+  final AuthService _auth;
+  final PactFunctionsAdmin _functions;
 
-  Stream<List<Pact>> watchPacts() => _admin.pacts
-      .orderBy('createdAt', descending: true)
-      .snapshots()
-      .map((snap) => snap.docs.map((doc) => doc.data()).toList());
+  // Solo los pactos en los que estoy; sin sesión, lista vacía
+  Stream<List<Pact>> watchPacts() => _auth.authStateChanges.asyncExpand((user) {
+    if (user == null) return Stream.value(const <Pact>[]);
+    return _admin.pacts
+        .where('memberIds', arrayContains: user.uid)
+        .orderBy('createdAt', descending: true)
+        .snapshots()
+        .map((snap) => snap.docs.map((doc) => doc.data()).toList());
+  });
+
+  // El servidor apunta el día; aquí no se manda ninguna fecha
+  Future<String> checkIn(String pactId) => _functions.checkIn(pactId);
 }

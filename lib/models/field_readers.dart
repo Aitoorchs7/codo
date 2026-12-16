@@ -21,3 +21,12 @@ DateTime? readOptionalDate(Object? value) =>
 // Convierte el texto guardado ('study') en el valor del enum; si no lo reconoce, usa el de reserva
 T readEnum<T extends Enum>(Object? value, List<T> values, T fallback) =>
     values.asNameMap()[value] ?? fallback;
+
+// Mapa de texto a texto (uid → día); descarta lo que no sea String
+Map<String, String> readStringMap(Object? value) => value is Map
+    ? {
+        for (final e in value.entries)
+          if (e.key is String && e.value is String)
+            e.key as String: e.value as String,
+      }
+    : const {};
