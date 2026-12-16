@@ -2,6 +2,10 @@ import logging
 
 from firebase_admin import exceptions as fa_exceptions
 from firebase_admin import firestore, messaging
+from firebase_functions.params import StringParam
+
+# Web de la app: al pulsar el aviso en el navegador se abre aquí con el destino
+APP_URL = StringParam("APP_URL", default="https://codo-941ac.web.app")
 
 # Errores que significan «este token ya no sirve»: se borra del perfil
 _DEAD_TOKEN = (messaging.UnregisteredError, messaging.SenderIdMismatchError,
@@ -23,6 +27,9 @@ def notify_user(db, uid: str, title: str, body: str, data: dict[str, str]) -> in
             notification=messaging.Notification(title=title, body=body),
             data=data,  # type + targetId: la app abre la pantalla con esto
             android=messaging.AndroidConfig(priority="high"),
+            # En el navegador no hay onMessageOpenedApp: el enlace lleva el destino
+            webpush=messaging.WebpushConfig(fcm_options=messaging.WebpushFCMOptions(
+                link=f"{APP_URL.value}/?push={data['type']}&id={data['targetId']}")),
         ))
         dead = [t for t, r in zip(tokens, result.responses)
                 if not r.success and isinstance(r.exception, _DEAD_TOKEN)]

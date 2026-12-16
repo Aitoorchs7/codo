@@ -13,6 +13,7 @@ import 'package:codo/screens/pacts/pacts_screen.dart';
 import 'package:codo/screens/profile/profile_screen.dart';
 import 'package:codo/screens/today/today_screen.dart';
 import 'package:codo/widgets/home_background.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:codo/widgets/codo_nav_bar.dart';
 
@@ -43,6 +44,8 @@ class _HomeScreenState extends State<HomeScreen> {
     _notifications.launchMessage().then((m) {
       if (m != null) _open(m);
     });
+    // En el navegador, el aviso abre la web con el destino en la dirección
+    if (kIsWeb) _open(PushMessage.fromLink(Uri.base));
   }
 
   @override

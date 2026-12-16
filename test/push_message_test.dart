@@ -19,6 +19,18 @@ void main() {
     });
   });
 
+  group('PushMessage.fromLink', () {
+    test('reads the target from the web link of the notification', () {
+      final m = PushMessage.fromLink(Uri.parse('https://codo.test/?push=session_join&id=s1'));
+      expect(m.type, PushType.sessionJoin);
+      expect(m.targetId, 's1');
+    });
+
+    test('a normal link without push data opens nothing', () {
+      expect(PushMessage.fromLink(Uri.parse('https://codo.test/')).canOpen, isFalse);
+    });
+  });
+
   group('mapPermission', () {
     test('maps each system status to the app permission', () {
       expect(mapPermission(AuthorizationStatus.authorized), PushPermission.granted);

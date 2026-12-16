@@ -17,6 +17,12 @@ class PushMessage {
   // Se puede abrir solo si sabemos qué es y a qué documento apunta
   bool get canOpen => type != PushType.unknown && targetId != null;
 
+  // Web: el aviso abre la app con ?push=pact_check_in&id=… (notify.py)
+  factory PushMessage.fromLink(Uri link) => PushMessage.fromData({
+    'type': link.queryParameters['push'],
+    'targetId': link.queryParameters['id'],
+  });
+
   // Los datos los pone el servidor (notify.py); si algo no cuadra, unknown
   factory PushMessage.fromData(
     Map<String, dynamic> data, {
