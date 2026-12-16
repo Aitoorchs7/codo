@@ -245,19 +245,34 @@ La tarjeta «Próximos festivos» de Pactos lee [Nager.Date](https://date.nager.
 
 ### El servidor: Cloud Functions en Python (fase 3 · B3)
 
+**Qué es FaaS.** *Function as a Service*: se sube solo el código de cada función y el proveedor se encarga del resto. Arranca una instancia cuando llega una petición o un evento, la escala si hay muchas a la vez, la apaga cuando no hay trabajo y cobra por ejecución. No hay ningún servidor encendido que mantener ni que actualizar. A cambio, cada función debe ser corta y **sin estado** (lo que tenga que durar va a Firestore), y la primera llamada tras un rato parado tarda más (arranque en frío).
+
 **Por qué FaaS (Cloud Functions de Firebase):** Firebase ya está en la app (Auth y Firestore). Las funciones reciben el usuario verificado sin código extra, escriben en Firestore con el Admin SDK y no hay ningún servidor que mantener. Solo cuestan cuando se ejecutan. Están en **Python 3.14**, en `europe-west1` y con `max_instances=3` para limitar el gasto (plan Blaze con alerta de 5 €).
 
-| Función | Tipo | Qué hace | Fichero |
-|---|---|---|---|
-| `pact_check_in` | HTTP (`on_call`) | Marca «hecho hoy» en un pacto. El **día lo pone el servidor** (Europe/Madrid), la app solo manda el `pactId`. Comprueba que eres miembro, que el pacto sigue activo y que no lo has marcado ya, todo en una transacción | `functions/pacts.py` |
-| `join_session` | HTTP (`on_call`) | Te une a una sesión de «Ahora» si quedan plazas (ver B4) | `functions/sessions.py` |
-| `on_proof_created` | Disparador de Firestore | Al subir la foto de prueba (`live_sessions/{id}/proofs/{uid}`) suma 20 XP al perfil, una sola vez por sesión y usuario | `functions/xp.py` |
-| `close_pact_days` | Programada (00:05, Europe/Madrid) | Cierra el día anterior de cada pacto activo: si los dos hicieron check-in o fue **festivo nacional**, suma el día; si no, el pacto se rompe | `functions/pacts.py` |
+| Función | Tipo | Qué hace | Cliente → servidor | Fichero |
+|---|---|---|---|---|
+| `pact_check_in` | HTTP (`on_call`) | Marca «hecho hoy» en un pacto. El **día lo pone el servidor** (Europe/Madrid), la app solo manda el `pactId`. Comprueba que eres miembro, que el pacto sigue activo y que no lo has marcado ya, todo en una transacción | La app (móvil o web) llama; la función responde | `functions/pacts.py` |
+| `join_session` | HTTP (`on_call`) | Te une a una sesión de «Ahora» si quedan plazas (ver B4) | La app llama; la función responde | `functions/sessions.py` |
+| `on_proof_created` | Disparador de Firestore | Al subir la foto de prueba (`live_sessions/{id}/proofs/{uid}`) suma 20 XP al perfil, una sola vez por sesión y usuario | No hay cliente HTTP: Firestore invoca la función al crearse el documento | `functions/xp.py` |
+| `close_pact_days` | Programada (00:05, Europe/Madrid) | Cierra el día anterior de cada pacto activo: si los dos hicieron check-in o fue **festivo nacional**, suma el día; si no, el pacto se rompe | No hay cliente: Cloud Scheduler la lanza a su hora | `functions/pacts.py` |
+| `create_donation` | HTTP (`on_call`) | Crea el pedido y la sesión de pago de Stripe Checkout (ver B5b) | La app llama a la función, y la función es **cliente** de la API de Stripe | `functions/donations.py` |
+| `stripe_webhook` | HTTP (`on_request`) | Recibe de Stripe el resultado del pago, comprueba la firma y marca el pedido | **Stripe** es el cliente; la función es el servidor | `functions/donations.py` |
 
 - **Seguridad:** todas exigen sesión iniciada y sacan el uid del token, nunca del cuerpo de la petición. Las reglas de Firestore impiden que la app escriba pactos, se meta en `participantIds` o se cambie la XP y las medallas: eso solo lo hace el servidor.
 - **XP idempotente:** Firestore puede entregar el mismo evento dos veces, y una prueba se puede borrar y volver a subir. La función guarda la marca `xp_awards/{sesión}_{uid}` en la misma transacción que suma la XP; si la marca existe, no suma.
 - **Festivos cacheados:** `holidays.py` pide el año a Nager.Date una vez (10 s de límite y un reintento) y lo guarda en `holidays/ES_{año}`. El resto de noches lo lee de Firestore.
-- **Errores:** la función responde con códigos de `HttpsError` (`already-exists`, `resource-exhausted`…). La app los traduce a un enum (`PactError`, `JoinError`) y la pantalla decide el texto.
+- **Errores:** la función responde con códigos de `HttpsError` (`already-exists`, `resource-exhausted`…). La app los traduce a un enum (`PactError`, `JoinError`, `DonationError`) y la pantalla decide el texto. Cada llamada tiene 15 s como máximo: sin red, el botón vuelve a estar disponible y la pantalla dice «Sin conexión», en lugar de quedarse esperando.
+- **Avisos push:** `pact_check_in` y `join_session` son además **clientes de FCM**. Después de su transacción le piden a FCM que entregue un aviso, y FCM lo lleva al móvil sin que la app lo haya pedido (ver B5).
+
+**Comparación con otras plataformas FaaS:**
+| | Cloud Functions (Firebase) | AWS Lambda | Supabase Edge Functions |
+|---|---|---|---|
+| Lenguajes | Python, Node.js | Casi cualquiera (Python, Node, Java, Go…) | TypeScript (Deno) |
+| Disparadores | HTTP, Firestore, Auth, programadas, Pub/Sub | HTTP (API Gateway), S3, DynamoDB, colas, programadas | HTTP; los eventos de la base de datos van por webhooks |
+| Usuario identificado | Automático con `on_call` (token de Firebase Auth) | Hay que montarlo (Cognito y API Gateway) | Automático con el JWT de Supabase Auth |
+| Base de datos | Firestore con Admin SDK | DynamoDB, RDS… se configura aparte | PostgreSQL de Supabase |
+| Para Codo | **Elegida**: Auth y Firestore ya son de Firebase y los disparadores de Firestore no necesitan nada más | Más potente, pero habría que conectar Auth, base de datos y permisos a mano | Encajaría si los datos estuvieran en Supabase; no tiene disparadores de Firestore ni Python |
+
 
 ### Transacción en el servidor: unirse a una sesión con plazas (fase 3 · B4)
 
@@ -281,6 +296,37 @@ El modo sin transacción solo existe con `FUNCTIONS_EMULATOR == "true"`; despleg
 - **Lo que da Firestore:** transacciones con reintento automático, escuchas en tiempo real (la lista de participantes se actualiza sola en todos los móviles) y escalado sin administrar nada.
 - **Lo que no da:** no hay `CHECK`, `UNIQUE` ni claves ajenas, así que «no más de N» y «sin duplicados» los tiene que comprobar el código. Tampoco hay un `UPDATE … WHERE ocupadas < max` atómico en una sola orden: hay que leer y luego escribir. Además, un único documento que todos escriben a la vez es un punto caliente: con 50 a la vez muchas transacciones chocan, como se ve en la tabla.
 - **En una relacional (PostgreSQL)** bastaría `UPDATE sesiones SET ocupadas = ocupadas + 1 WHERE id = $1 AND ocupadas < max`, que es atómico, y una tabla `participantes` con `UNIQUE (sesion_id, usuario_id)` para impedir duplicados. El bloqueo de fila (`SELECT … FOR UPDATE`) pone en cola a los demás en vez de abortarlos.
+
+### Notificaciones push con FCM (fase 3 · B5)
+
+Avisan de lo que le importa a **una persona**, nunca a todos: cuando alguien se une a **tu** sesión de «Ahora» y cuando **tu** compañero de pacto hace su check-in.
+
+| Paso | Dónde | Cómo |
+|---|---|---|
+| Pedir permiso **en el momento adecuado** | `lib/widgets/push_prompt.dart` | Nunca al abrir la app: se pregunta al publicar una sesión («te avisamos cuando alguien se una») y tras tu check-in («te avisamos cuando tu compañero haga el suyo»). Entonces sale el diálogo del sistema (Android 13+ y navegador). Si ya respondió, no se le vuelve a preguntar |
+| Token en el perfil | `NotificationsRepository.sync()` | Se guarda en `users/{uid}.fcmTokens`, una lista porque puede haber móvil y navegador. Las reglas solo dejan escribir los tuyos (10 como máximo) |
+| Token actualizado | `onTokenRefresh` | FCM cambia el token a veces (reinstalar, borrar datos…); se vuelve a guardar. Los tokens que FCM rechaza los borra el servidor |
+| App **abierta** | `HomeScreen` → `onMessage` | El sistema no enseña nada: la app muestra un aviso con el botón «Ver» |
+| App **en segundo plano** | `onMessageOpenedApp` | Lo enseña el sistema; al pulsarlo se abre la pantalla del aviso |
+| App **cerrada** | `getInitialMessage` | El aviso que abrió la app: al terminar de arrancar se abre su pantalla, no la de inicio |
+| Navegador | `web/firebase-messaging-sw.js` y el enlace del aviso | El service worker recibe el aviso con la pestaña cerrada; al pulsarlo se abre `/?push=…&id=…` y la app va a esa pantalla |
+
+- **Quién lo manda:** `functions/notify.py`, desde `pact_check_in` y `join_session`, **después** de su transacción (dentro se mandaría una vez por cada reintento). Si el envío falla, se apunta en el registro y la operación sigue: perder un aviso no deshace el check-in.
+- **Qué lleva:** título, texto y `data` con `type` y `targetId`. La app abre la pantalla con esos datos y carga el documento actual, porque el aviso solo trae el id.
+- **Claves:** la clave pública de Web Push (VAPID) va en `env.json`. El service worker coge la configuración del proyecto de `/__/firebase/init.js`, que sirve Firebase Hosting, así que no hay ninguna clave en el repositorio. Por eso, en la web los avisos solo funcionan servidos por Hosting, no con `flutter run -d chrome`.
+
+### Pago de prueba con Stripe (fase 3 · B5b)
+
+**Qué se cobra y por qué una donación:** Codo no vende nada físico. El Comodín y Codo Plus son contenido digital dentro de la app, y Google Play obliga a cobrarlos con Play Billing (fase 4). Por eso el caso de Stripe es una **donación voluntaria** («invítanos a un café»), que sí puede ir fuera de la tienda. Está en **modo de prueba**: no se cobra dinero real.
+
+1. En Perfil → **Apoyar Codo**, eliges 1, 3 o 5 €.
+2. La app llama a `create_donation`. El servidor comprueba el importe (la app no puede inventarse el precio), guarda el pedido en `donations/{id}` como `pending` y crea una sesión de **Stripe Checkout** con la clave secreta. Esa clave es un **secreto de Functions** (Secret Manager): no está en el código, ni en `.env`, ni en la app.
+3. La app abre la página de pago de Stripe: en el móvil, el navegador; en la web, otra pestaña. Así se usa la misma página en las dos plataformas.
+4. Stripe avisa a `stripe_webhook`. Lo primero que hace la función es **comprobar la firma** (`Stripe-Signature` con el secreto del webhook). Sin firma válida responde 400 y no toca nada, porque cualquiera puede llamar a esa URL.
+5. Con la firma bien, una **transacción** marca el pedido como `paid`, `failed` (con el motivo, p. ej. `card_declined`) o `expired`. Un pedido ya pagado no cambia y el mismo evento no se aplica dos veces: Stripe reintenta y puede mandar los eventos desordenados.
+6. La pantalla escucha `donations/{id}` y solo dice «¡Gracias!» cuando el **servidor** escribe `paid`. **La app nunca da nada por pagado por su cuenta.** Las reglas dejan leer solo tus donaciones y no dejan escribirlas desde la app.
+
+Tarjetas de prueba: `4242 4242 4242 4242` paga; `4000 0000 0000 0002` se **rechaza**. Las dos con fecha futura y cualquier CVC.
 
 ## 🚀 Guía de arranque (en un equipo limpio)
 
@@ -323,7 +369,7 @@ flutter run --dart-define-from-file=env.json              # emulador o móvil An
 flutter run -d chrome --dart-define-from-file=env.json    # navegador
 flutter test                                              # pruebas
 ```
-`env.json` lleva la URL de la API de festivos. No está en el repositorio: cópialo de la plantilla con `cp env.example.json env.json`. Sin él la app funciona, pero la tarjeta de festivos avisa de que falta la URL.
+`env.json` lleva las URLs de las APIs públicas (festivos y, en el laboratorio de AI2, el tiempo) y la clave pública de Web Push (`FCM_VAPID_KEY`, de la consola de Firebase → Configuración → Cloud Messaging → Certificados web push). No está en el repositorio: cópialo de la plantilla con `cp env.example.json env.json` y pon tu clave. Sin él la app funciona, pero la tarjeta de festivos avisa de que falta la URL y en la web no hay avisos push.
 **Primer arranque:** en la pantalla de acceso, regístrate con un correo y una contraseña. Se crea tu perfil en `users/{uid}` y entras en la app.
 
 ### Ejecutar contra los emuladores de Firebase (sin tocar la nube)
@@ -348,9 +394,17 @@ flutter run -d chrome --dart-define-from-file=env.json --dart-define=USE_EMULATO
 **Scripts del servidor** (con los emuladores encendidos, desde `functions/`):
 | Script | Para qué |
 |---|---|
-| `venv\Scripts\python scripts\seed_pacts.py` | Crea 4 pactos de prueba entre los usuarios de `emulator-data` (la app ya no puede escribir pactos). Se puede repetir |
+| `venv\Scripts\python scripts\seed_pacts.py` | Crea 4 pactos de prueba entre los usuarios de `emulator-data` (la app ya no puede escribir pactos). Se puede repetir. Con `--prod correo1 correo2` los crea en la nube entre dos cuentas reales (necesita `gcloud auth application-default login`) |
 | `venv\Scripts\python scripts\run_close_day.py 2026-12-25` | Ejecuta a mano el cierre de un día. **El emulador no ejecuta funciones programadas** (no tiene Pub/Sub), así que `close_pact_days` se prueba así |
-| `venv\Scripts\python scripts\join_50.py` | Prueba de carga del B4. Por defecto 50 hilos ejecutan el código de `sessions.py` contra el emulador de Firestore, porque el emulador de Functions arranca un proceso por petición y con 50 a la vez se queda colgado. Con `--http` llama a la función (`JOIN_URL` para la desplegada) |
+| `venv\Scripts\python scripts\join_50.py` | Prueba de carga del B4. Por defecto 50 hilos ejecutan el código de `sessions.py` contra el emulador de Firestore, porque el emulador de Functions arranca un proceso por petición y con 50 a la vez se queda colgado. Con `--http` hace 50 peticiones HTTP reales a la función; contra la desplegada: `$env:JOIN_URL="<url de join_session>"` antes de ejecutarlo |
+
+**Stripe en local** (B5b):
+1. Cuenta de Stripe en **modo de prueba**; la clave `sk_test_…` está en Developers → API keys.
+2. [Stripe CLI](https://docs.stripe.com/stripe-cli): `stripe login`, y con los emuladores encendidos deja corriendo `stripe listen --forward-to http://127.0.0.1:5001/codo-941ac/europe-west1/stripe_webhook`. Al arrancar te da un `whsec_…`.
+3. Crea `functions/.secret.local` (ignorado por git) con `STRIPE_SECRET_KEY=sk_test_…` y `STRIPE_WEBHOOK_SECRET=whsec_…`.
+4. Al desplegar: `firebase functions:secrets:set STRIPE_SECRET_KEY` y `firebase functions:secrets:set STRIPE_WEBHOOK_SECRET`. Después, en Stripe → Webhooks, añade la URL de `stripe_webhook` con los eventos `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `checkout.session.async_payment_failed`, `checkout.session.expired` y `payment_intent.payment_failed`. Ese webhook tiene su propio `whsec_…`.
+
+**Avisos push en local:** FCM no tiene emulador. Con los emuladores encendidos, el envío va a FCM de verdad con las credenciales de `firebase login`. En Android hace falta un emulador **con Google Play**.
 
 - **Cómo se elige el entorno:** `main.dart` lee la bandera de compilación con `bool.fromEnvironment('USE_EMULATORS')`. Sin la bandera, la app va a la nube; nunca hay un booleano que cambiar a mano en el código. En Android usa `10.0.2.2` (la dirección del ordenador visto desde el emulador) y en web `localhost`.
 - **Datos de prueba:** `emulator-data/` (en el repositorio) trae usuarios de Auth y las sesiones de Firestore. Se cargan con el `--import` del paso 1, un solo comando.
@@ -373,8 +427,9 @@ firebase deploy --only hosting
 | `android/app/google-services.json` | Conectar Android con Firebase | Identifica el proyecto de Firebase; se mantiene fuera por seguridad |
 | `lib/firebase_options.dart` | Datos del proyecto Firebase para todas las plataformas (lo genera `flutterfire configure`) | Identifica el proyecto de Firebase; se mantiene fuera por seguridad |
 | `android/key.properties`, `*.jks` | Firmar el .aab de release | Quien tenga la clave podría publicar versiones en mi nombre |
-| `env.json` | URL de la API de festivos para `--dart-define-from-file` (plantilla: `env.example.json`) | La configuración se separa del código; cada entorno pone la suya |
-| `functions/.env` | Configuración de las funciones (plantilla: `functions/.env.example`) | Mismo motivo; las claves secretas (Stripe) irán como secretos de Functions, nunca aquí |
+| `env.json` | URLs de las APIs públicas y clave VAPID para `--dart-define-from-file` (plantilla: `env.example.json`) | La configuración se separa del código; cada entorno pone la suya |
+| `functions/.env` | Configuración de las funciones (plantilla: `functions/.env.example`) | Mismo motivo; las claves secretas no van aquí |
+| `functions/.secret.local` | Claves de Stripe para el emulador | Son secretas; desplegadas van en Secret Manager (`firebase functions:secrets:set`) |
 | `functions/venv/` | Entorno de Python local | Se recrea con `pip install -r requirements.txt` |
 
 ---
