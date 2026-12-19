@@ -55,3 +55,15 @@ key.properties
 .env
 env.json
 .firebase/
+
+# Fase 3: credenciales del servidor (nunca al repositorio)
+# Cuentas de servicio de Google Cloud / Firebase Admin
+*-firebase-adminsdk-*.json
+service-account*.json
+serviceAccount*.json
+# Claves de Stripe y otros secretos del emulador de Functions (también en functions/.gitignore)
+.secret.local
+*.local
+.env.*
+!.env.example
+!env.example.json
