@@ -64,11 +64,16 @@ def _new_participants(snap, uid: str) -> list[str] | None:
     if not snap.exists:
         raise https_fn.HttpsError(Code.NOT_FOUND, "La sesión no existe")
     session = snap.to_dict()
-    if session.get("status") != "active":
-        raise https_fn.HttpsError(Code.FAILED_PRECONDITION, "La sesión ya terminó")
     participants = list(session.get("participantIds") or [])
     if uid in participants:
         return None
+    # Aún no hay amistades guardadas: las sesiones de «solo amigos» no admiten a
+    # nadie más hasta que existan (V-01). Sin campo cuenta como «solo amigos»,
+    # igual que en la app (LiveSession.fromFirestore)
+    if session.get("visibility") != "public":
+        raise https_fn.HttpsError(Code.PERMISSION_DENIED, "Solo para amigos")
+    if session.get("status") != "active":
+        raise https_fn.HttpsError(Code.FAILED_PRECONDITION, "La sesión ya terminó")
     if len(participants) >= session.get("maxParticipants", DEFAULT_SEATS):
         raise https_fn.HttpsError(Code.RESOURCE_EXHAUSTED, "La sesión está llena")
     return participants + [uid]

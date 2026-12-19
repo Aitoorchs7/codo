@@ -69,6 +69,7 @@ class _SessionDetailScreenState extends State<SessionDetailScreen> {
     JoinError.full => 'La sesión está llena.',
     JoinError.ended => 'La sesión ya terminó.',
     JoinError.notFound => 'La sesión ya no existe.',
+    JoinError.friendsOnly => 'Esta sesión es solo para amigos.',
     JoinError.signedOut => 'Tu sesión ha caducado. Vuelve a entrar.',
     JoinError.tooBusy => 'Mucha gente a la vez. Inténtalo de nuevo.',
     JoinError.network => 'Sin conexión. Inténtalo de nuevo.',

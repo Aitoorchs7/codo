@@ -8,6 +8,7 @@ void main() {
       expect(mapJoinError('resource-exhausted'), JoinError.full);
       expect(mapJoinError('failed-precondition'), JoinError.ended);
       expect(mapJoinError('not-found'), JoinError.notFound);
+      expect(mapJoinError('permission-denied'), JoinError.friendsOnly);
       expect(mapJoinError('unauthenticated'), JoinError.signedOut);
       expect(mapJoinError('aborted'), JoinError.tooBusy);
       expect(mapJoinError('unavailable'), JoinError.network);

@@ -33,6 +33,7 @@ JoinError mapJoinError(String code) => switch (code) {
   'resource-exhausted' => JoinError.full,
   'failed-precondition' => JoinError.ended,
   'not-found' => JoinError.notFound,
+  'permission-denied' => JoinError.friendsOnly,
   'unauthenticated' => JoinError.signedOut,
   'aborted' => JoinError.tooBusy,
   'unavailable' || 'deadline-exceeded' => JoinError.network,
