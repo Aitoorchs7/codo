@@ -11,3 +11,4 @@ from pacts import pact_check_in, close_pact_days  # noqa: E402,F401
 from sessions import join_session  # noqa: E402,F401
 from xp import on_proof_created  # noqa: E402,F401
 from donations import create_donation, stripe_webhook  # noqa: E402,F401
+from health import health  # noqa: E402,F401
