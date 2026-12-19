@@ -55,8 +55,24 @@ service cloud.firestore {
     }
     match /live_sessions/{id} {
       allow read: if request.auth != null;
-      // Solo a tu nombre, contigo como único participante y con valores válidos
+      // Solo a tu nombre, contigo como único participante y con valores válidos.
+      // Esquema cerrado y siempre empieza «ahora» y activa: así nadie crea una
+      // sesión ya terminada o con fecha falsa para saltarse lo que valida el servidor
       allow create: if request.auth != null
+        && request.resource.data.keys().hasOnly(['creatorId', 'creatorName',
+             'description', 'startedAt', 'durationMinutes', 'category', 'visibility',
+             'status', 'participantIds', 'maxParticipants', 'endedAt',
+             'location', 'locationAt'])
+        && request.resource.data.status == 'active'
+        && request.resource.data.get('endedAt', null) == null
+        // La hora la pone el móvil: se admiten 5 minutos de reloj desajustado
+        && request.resource.data.startedAt is timestamp
+        && request.resource.data.startedAt > request.time - duration.value(5, 'm')
+        && request.resource.data.startedAt < request.time + duration.value(5, 'm')
+        && request.resource.data.category in ['study', 'train', 'read', 'work', 'other']
+        && request.resource.data.visibility in ['friends', 'public']
+        && request.resource.data.creatorName is string
+        && request.resource.data.creatorName.size() <= 64
         && request.resource.data.creatorId == request.auth.uid
         && request.resource.data.participantIds == [request.auth.uid]
         // Plazas al crear; después nadie las cambia (no están en la lista de update)
@@ -79,7 +95,14 @@ service cloud.firestore {
         && request.resource.data.description.size() <= 140
         && request.resource.data.durationMinutes is int
         && request.resource.data.durationMinutes > 0
-        && request.resource.data.durationMinutes <= 480;
+        && request.resource.data.durationMinutes <= 480
+        // El estado solo avanza: activa → terminada, nunca al revés ni otro valor
+        && (request.resource.data.status == resource.data.status
+            || (resource.data.status == 'active'
+                && request.resource.data.status == 'finished'))
+        // La hora de fin la pone el servidor (serverTimestamp), no el móvil
+        && (!('endedAt' in request.resource.data.diff(resource.data).affectedKeys())
+            || request.resource.data.endedAt == request.time);
       // Solo el creador borra, y solo si nadie más se ha unido
       allow delete: if request.auth != null
         && resource.data.creatorId == request.auth.uid
