@@ -229,6 +229,17 @@ Registro de cómo uso asistentes, agentes y skills en Codo. No se apunta todo, *
   - Cambié `max_instances=10` por 3 y fijé `europe-west1`.
 - **Qué aprendí / puedo explicar:** un presupuesto en Google Cloud avisa pero no corta el gasto; lo que lo limita es `max_instances` y no dejar funciones en bucle.
 
+### 021 · 2026-12-18 · Subagente revisor del servidor y lo que encontró
+- **Fase / hito:** Fase 3 (H3, 20/12).
+- **Qué pedí:** crear el agente que exige la fase para revisar cada función del servidor (¿y si el cliente miente?, ¿y si llegan dos llamadas a la vez?) y pasarlo por las Cloud Functions y `firestore.rules`.
+- **Qué me dio:** `.claude/agents/revisor-servidor.md` y un informe por función. Dos fallos graves: se podía sacar XP sin límite creando sesiones propias y subiendo la prueba, y `join_session` no miraba `visibility`, así que cualquiera entraba en una sesión de amigos y veía sus fotos. También vio que las reglas de `live_sessions` dejaban crear una sesión ya terminada o con fecha falsa. Las transacciones, la idempotencia y el webhook firmado estaban bien.
+- **Qué corregí o descarté, y por qué:**
+  - El revisor proponía dar la XP solo con la sesión `finished`. Lo descarté: la app deja subir la prueba con la sesión activa y nadie cobraría. Quedó «solo si hay otro participante», leído dentro de la transacción.
+  - Como `friendships` aún no existe, `join_session` admite solo sesiones públicas. Cerrar también la lectura lo dejé para no tocar la consulta de «Ahora» a dos días de la entrega.
+  - Pedí a la IA que escribiera los arreglos por el plazo; los revisé uno a uno con sus pruebas (12 casos de reglas en el emulador y 7 de `join_session`).
+  - Aplazado a la fase 4: límite por usuario y App Check (dos cuentas propias aún suman XP).
+- **Qué aprendí / puedo explicar:** una regla o una función que confía en un dato que pone el cliente (fecha, estado, participantes) se puede saltar. Por eso el servidor lee la sesión dentro de la misma transacción, y las reglas solo dejan que el estado avance.
+
 ---
 
 ## Agentes y skills propios
@@ -241,7 +252,8 @@ Registro de cómo uso asistentes, agentes y skills en Codo. No se apunta todo, *
 | `tribunal-defensa` | Agente | 05/10/2026 | Simular las preguntas del tribunal sobre código real | No, todavía | — |
 | `commits` | Skill | 05/10/2026 | Agrupar los cambios en commits pequeños y proponer los mensajes | No, todavía | — |
 | `tabla-pruebas` | Skill | 05/10/2026 | Preparar la tabla de pruebas Android/web para el PDF | No, todavía | — |
-| `bitacora-ia` | Skill | 05/10/2026 | Redactar las entradas de este fichero | No, todavía | — |
+| `bitacora-ia` | Skill | 05/10/2026 | Redactar las entradas de este fichero | Sí, 18/12/2026 (entrada 021) | Por estimar |
 | `/cierre` | Comando | 05/10/2026 | Cerrar la sesión: actualizar `docs/ESTADO.md` y proponer la entrada de `IA.md` | No, todavía | — |
+| `revisor-servidor` | Agente | 18/12/2026 | Revisar cada Cloud Function pensando como un atacante (cliente que miente, llamadas a la vez, reintentos, secretos) | Sí, 18/12/2026 (~1 min) | Encontró 2 fallos graves y 1 medio antes de entregar |
 
 Los tres agentes usados se ejecutaron desde Claude con las instrucciones de `.claude/agents`. Los tiempos son aproximados. «Creado» es la fecha del commit que los añadió.
