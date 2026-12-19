@@ -118,7 +118,7 @@ En el código el concepto se llama **medalla** (`Medal`, `MedalRepository`, `Pro
 |---|---|---|---|---|
 | `users/{uid}` | solo el dueño | solo el dueño | solo el dueño | solo el dueño |
 | `pacts`, `badges` | cualquier usuario con sesión (temporal, para el seed) | — | — | — |
-| `live_sessions/{id}` | cualquier usuario con sesión | solo a tu nombre (`creatorId`) | solo el creador; solo `description` (≤ 140 car.), `durationMinutes` (1–480), `status` y `endedAt` | solo el creador y si nadie más se ha unido |
+| `live_sessions/{id}` | cualquier usuario con sesión | solo a tu nombre (`creatorId`), con campos cerrados, `status` `active`, sin `endedAt` y `startedAt` a ±5 min de la hora del servidor | solo el creador; solo `description` (≤ 140 car.), `durationMinutes` (1–480), `status` (solo de `active` a `finished`) y `endedAt` (hora del servidor) | solo el creador y si nadie más se ha unido |
 | `live_sessions/{id}/proofs/{uid}` | solo los participantes de la sesión | solo la tuya, siendo participante; solo `image` (< 300 KB) y `createdAt` (hora del servidor) | igual que crear | solo la tuya |
 
 Las reglas se probaron por REST contra el emulador: Ana edita su sesión (200); Leo intenta editarla, borrarla o cambiarle el `creatorId` y recibe 403.
@@ -257,9 +257,11 @@ La tarjeta «Próximos festivos» de Pactos lee [Nager.Date](https://date.nager.
 | `close_pact_days` | Programada (00:05, Europe/Madrid) | Cierra el día anterior de cada pacto activo: si los dos hicieron check-in o fue **festivo nacional**, suma el día; si no, el pacto se rompe | No hay cliente: Cloud Scheduler la lanza a su hora | `functions/pacts.py` |
 | `create_donation` | HTTP (`on_call`) | Crea el pedido y la sesión de pago de Stripe Checkout (ver B5b) | La app llama a la función, y la función es **cliente** de la API de Stripe | `functions/donations.py` |
 | `stripe_webhook` | HTTP (`on_request`) | Recibe de Stripe el resultado del pago, comprueba la firma y marca el pedido | **Stripe** es el cliente; la función es el servidor | `functions/donations.py` |
+| `health` | HTTP (`on_request`, solo `GET`) | Ruta de salud: comprueba que la función arranca y llega a Firestore, y responde `ok` (200) o `degraded` (503) con la latencia. No lee datos de nadie (ver B7) | Cualquiera (navegador, script, monitor); la función responde | `functions/health.py` |
 
 - **Seguridad:** todas exigen sesión iniciada y sacan el uid del token, nunca del cuerpo de la petición. Las reglas de Firestore impiden que la app escriba pactos, se meta en `participantIds` o se cambie la XP y las medallas: eso solo lo hace el servidor.
 - **XP idempotente:** Firestore puede entregar el mismo evento dos veces, y una prueba se puede borrar y volver a subir. La función guarda la marca `xp_awards/{sesión}_{uid}` en la misma transacción que suma la XP; si la marca existe, no suma.
+- **XP solo acompañado:** en la misma transacción lee la sesión y solo da XP si quien sube la prueba es participante y hay **al menos otra persona**. Sin eso, bastaba crear sesiones propias en bucle para sumar XP sin límite (V-03). Dos cuentas de la misma persona aún podrían hacerlo; el límite por usuario y App Check llegan en la fase 4.
 - **Festivos cacheados:** `holidays.py` pide el año a Nager.Date una vez (10 s de límite y un reintento) y lo guarda en `holidays/ES_{año}`. El resto de noches lo lee de Firestore.
 - **Errores:** la función responde con códigos de `HttpsError` (`already-exists`, `resource-exhausted`…). La app los traduce a un enum (`PactError`, `JoinError`, `DonationError`) y la pantalla decide el texto. Cada llamada tiene 15 s como máximo: sin red, el botón vuelve a estar disponible y la pantalla dice «Sin conexión», en lugar de quedarse esperando.
 - **Avisos push:** `pact_check_in` y `join_session` son además **clientes de FCM**. Después de su transacción le piden a FCM que entregue un aviso, y FCM lo lleva al móvil sin que la app lo haya pedido (ver B5).
@@ -277,6 +279,8 @@ La tarjeta «Próximos festivos» de Pactos lee [Nager.Date](https://date.nager.
 ### Transacción en el servidor: unirse a una sesión con plazas (fase 3 · B4)
 
 Cada sesión tiene `maxParticipants` (de 2 a 10, el creador incluido). `join_session` lee la sesión y añade al usuario **dentro de una transacción** (`@firestore.transactional`): si otra llamada cambia la sesión entre la lectura y la escritura, Firestore aborta y la función lo vuelve a intentar con los datos nuevos. Si hay mucha gente a la vez, cada reintento espera un tiempo al azar que se duplica (0,1 s, 0,2 s, 0,4 s…) para que los que chocaron no vuelvan a chocar; tras 10 intentos responde «inténtalo de nuevo» (`aborted`). Unirse dos veces no duplica: la segunda llamada responde que ya estás dentro.
+
+**Solo sesiones públicas:** las amistades aún no se guardan, así que `join_session` rechaza con `permission-denied` las sesiones «solo amigos» (y las que no tienen `visibility`, que la app trata igual). Cuando exista `friendships` se cambiará por «es amigo del creador» (V-01 de la auditoría).
 
 **Prueba de carga** (`functions/scripts/join_50.py`): 50 usuarios a la vez contra una sesión de 10 plazas (9 libres), con transacción y sin ella:
 
@@ -327,6 +331,115 @@ Avisan de lo que le importa a **una persona**, nunca a todos: cuando alguien se 
 6. La pantalla escucha `donations/{id}` y solo dice «¡Gracias!» cuando el **servidor** escribe `paid`. **La app nunca da nada por pagado por su cuenta.** Las reglas dejan leer solo tus donaciones y no dejan escribirlas desde la app.
 
 Tarjetas de prueba: `4242 4242 4242 4242` paga; `4000 0000 0000 0002` se **rechaza**. Las dos con fecha futura y cualquier CVC.
+
+### Tiempo real con WebSocket (fase 3 · B6)
+
+**Qué hace:** en el detalle de una sesión en curso, los participantes ven la tarjeta **«En directo»**: quién está conectado ahora y si está *Concentrado* o *En descanso*. Si uno cambia su estado, los demás lo ven al instante.
+
+**Por qué un servidor propio y no Firestore:** estar conectado es algo que solo vale mientras dura la conexión. Guardarlo en Firestore costaría una escritura por cambio y dejaría «conectado» a quien se queda sin batería. El socket sabe cuándo se corta y avisa a los demás.
+
+| Pieza | Rol | Dónde |
+|---|---|---|
+| Servidor Dart (`shelf` + `shelf_web_socket`) | **Servidor**: una sala por sesión, reenvía la lista a todos los de la sala | `server/lib/codo_server.dart`, `server/lib/rooms.dart` |
+| App (`web_socket_channel`) | **Cliente**: se une, manda su estado y escucha la lista | `lib/admins/presence_admin.dart`, `lib/screens/profile/live_presence_card.dart` |
+
+**Mensajes (JSON):**
+- Cliente → servidor: `{"type":"join","sessionId","uid","name"}` y `{"type":"state","state":"focus"|"pause"}`
+- Servidor → cliente: `{"type":"presence","sessionId","members":[{"uid","name","state"}]}`, o `{"type":"error","code"}` si el mensaje no es válido
+- El servidor siempre manda **la lista entera**: quien se reconecta no tiene que saber qué se perdió.
+
+**Varios clientes y caídas:**
+- Cada conexión es un cliente en la sala. Al entrar, salir o cambiar de estado, el servidor reenvía la lista a todos los de esa sala (y solo a ellos).
+- Si un cliente se cae, el servidor lo saca de la sala y avisa al resto. Un ping cada 10 s detecta las conexiones muertas que no se cerraron bien.
+- Si el servidor se cae, la app pasa a **«Reconectando…»** y lo intenta sola esperando 1, 2, 4, 8 y 16 s (con un botón «Reintentar ahora»). Al volver, se une otra vez y reenvía su estado. Nunca se queda en «Conectando…»: a los 5 s sin respuesta lo da por fallido.
+- **Cliente que miente:** JSON roto, mensajes de un tipo desconocido, ids de más de 128 caracteres, estados inventados o mandar el estado sin haberse unido reciben un `error` y el servidor sigue funcionando. Como máximo 20 conexiones por sala.
+
+**Límite conocido (fase 4):** el servidor se fía del `uid` que manda la app. En la fase 4 la app mandará su token de Firebase y el servidor lo verificará antes de dejarla entrar en la sala.
+
+**Arrancarlo y probarlo:**
+
+```powershell
+cd server
+dart pub get
+dart run bin/server.dart     # escucha en el 8081 (o en $env:PORT)
+```
+
+- En `env.json`, `PRESENCE_WS_URL` es `ws://localhost:8081/ws` para Chrome. El emulador de Android llega al PC por `ws://10.0.2.2:8081/ws`.
+- **Ruta de salud:** `http://localhost:8081/health` → `{"status":"ok","rooms":…,"clients":…,"uptimeSeconds":…}`
+- **Dos clientes:** abre la misma sesión en Chrome y en el emulador de Android con dos cuentas que participen. Cambia el estado en uno y míralo en el otro; cierra el servidor (Ctrl+C) y vuelve a arrancarlo: los dos pasan a «Reconectando…» y vuelven solos.
+- **Pruebas automáticas:** `cd server; dart test` (dos clientes que se ven, salas separadas, caída de un cliente y cliente que miente) y `flutter test test/presence_admin_test.dart` (reconexión sola y servidor apagado).
+- Cada evento se registra con la hora en la consola del servidor: `connect`, `join`, `state`, `disconnect` y `error`.
+
+### Desplegado y comprobado (fase 3 · B7)
+
+**Dónde corre cada pieza y por qué:**
+| Pieza | Dónde | Por qué |
+|---|---|---|
+| Cloud Functions (Python) | **Plan Blaze** de Firebase, `europe-west1`, `max_instances=3`, presupuesto con alerta de 5 € | Es la opción real: el profesor puede llamarlas sin arrancar nada, y el disparador de Firestore y la programada funcionan de verdad (el emulador no ejecuta la programada) |
+| Servidor WebSocket (Dart) | En local (`dart run bin/server.dart`, puerto 8081) | Un socket necesita un proceso encendido todo el rato, que FaaS no da. Para la defensa basta con la red local; en la fase 4 irá a Cloud Run (ya lee el puerto de `PORT`) |
+
+**Rutas de salud:**
+- Funciones: `GET https://europe-west1-codo-941ac.cloudfunctions.net/health` (en el emulador, `http://127.0.0.1:5001/codo-941ac/europe-west1/health`) → `{"status":"ok","firestore":true,"latencyMs":…}`. Si Firestore no responde, `503` con `"degraded"`.
+- WebSocket: `GET http://localhost:8081/health` → `{"status":"ok","rooms":…,"clients":…,"uptimeSeconds":…}`.
+
+**Colección de peticiones** ([`functions/scripts/check_requests.py`](functions/scripts/check_requests.py)): lanza una petición a cada función con el caso bueno y los malos, y compara el código HTTP:
+
+| Petición | Esperado |
+|---|---|
+| `GET health` / `POST health` | 200 / 405 |
+| `GET /health` del servidor WebSocket | 200 |
+| `join_session` sin usuario / sin `sessionId` / a una sesión que no existe | 401 / 400 / 404 `NOT_FOUND` |
+| `pact_check_in` a un pacto que no existe | 404 `NOT_FOUND` |
+| `create_donation` con un importe inventado (7 €) | 400 |
+| `stripe_webhook` sin firma / con firma falsa | 400 / 400 |
+
+```powershell
+cd functions
+venv\Scripts\python scripts\check_requests.py                       # contra los emuladores (crea un usuario de prueba)
+venv\Scripts\python scripts\check_requests.py --base https://europe-west1-codo-941ac.cloudfunctions.net --token <ID token>   # contra la nube
+```
+
+**Registros:** cada función escribe con `print` lo importante (y `health` su resultado), y aparece en **Cloud Logging** (consola de Firebase → Functions → Registros, o `firebase functions:log`). Captura de una ejecución real: `docs/capturas/fase3/b7_registros.png`. El servidor WebSocket escribe sus eventos con la hora en su consola.
+
+### Modelos de comunicación (fase 3 · B8)
+
+```mermaid
+flowchart LR
+    App([App Codo<br/>móvil y web])
+
+    subgraph RR [1 · Petición-respuesta]
+        API[Nager.Date<br/>festivos]
+        CF[Cloud Functions on_call<br/>pact_check_in · join_session · create_donation]
+    end
+    subgraph PUSH [2 · Push]
+        FCM[Firebase Cloud Messaging]
+    end
+    subgraph WS [3 · Canal bidireccional]
+        SRV[Servidor WebSocket Dart<br/>salas «En directo»]
+    end
+    subgraph TRG [4 · Disparador]
+        FS[(Firestore)]
+        TR[on_proof_created<br/>close_pact_days]
+        ST[Stripe] -->|webhook firmado| WH[stripe_webhook]
+    end
+
+    App -->|HTTPS GET| API
+    App -->|HTTPS + token| CF
+    CF -->|pide el envío| FCM
+    FCM -.->|aviso con la app cerrada| App
+    App <-->|mensajes JSON en los dos sentidos| SRV
+    App -->|sube la prueba| FS
+    FS -->|documento creado| TR
+    TR -->|suma XP / cierra el día| FS
+    WH -->|pedido pagado| FS
+```
+
+| Modelo | Dónde en Codo | Cuándo conviene |
+|---|---|---|
+| **Petición-respuesta** | Festivos de Nager.Date; funciones `on_call` | Cuando el cliente pregunta algo y espera la respuesta en ese momento, y si no hay red puede reintentar |
+| **Push** | FCM avisa al compañero de pacto y al creador de la sesión | Cuando el servidor tiene que avisar a alguien que no está mirando la app (incluso cerrada); no sirve para datos continuos |
+| **Canal bidireccional** | WebSocket «En directo» | Cuando varios clientes deben ver cambios al instante y en los dos sentidos mientras están conectados; cuesta un proceso siempre encendido |
+| **Disparador** | `on_proof_created` (al crear un documento), `close_pact_days` (a una hora), webhook de Stripe (cuando otro sistema avisa) | Cuando algo tiene que pasar como reacción a un evento, sin que ningún cliente lo pida ni pueda saltárselo |
 
 ## 🚀 Guía de arranque (en un equipo limpio)
 
@@ -396,6 +509,7 @@ flutter run -d chrome --dart-define-from-file=env.json --dart-define=USE_EMULATO
 |---|---|
 | `venv\Scripts\python scripts\seed_pacts.py` | Crea 4 pactos de prueba entre los usuarios de `emulator-data` (la app ya no puede escribir pactos). Se puede repetir. Con `--prod correo1 correo2` los crea en la nube entre dos cuentas reales (necesita `gcloud auth application-default login`) |
 | `venv\Scripts\python scripts\run_close_day.py 2026-12-25` | Ejecuta a mano el cierre de un día. **El emulador no ejecuta funciones programadas** (no tiene Pub/Sub), así que `close_pact_days` se prueba así |
+| `venv\Scripts\python scripts\check_requests.py` | Colección de peticiones del B7: una por función, con casos buenos y malos, comparando el código HTTP |
 | `venv\Scripts\python scripts\join_50.py` | Prueba de carga del B4. Por defecto 50 hilos ejecutan el código de `sessions.py` contra el emulador de Firestore, porque el emulador de Functions arranca un proceso por petición y con 50 a la vez se queda colgado. Con `--http` hace 50 peticiones HTTP reales a la función; contra la desplegada: `$env:JOIN_URL="<url de join_session>"` antes de ejecutarlo |
 
 **Stripe en local** (B5b):
@@ -431,6 +545,9 @@ firebase deploy --only hosting
 | `functions/.env` | Configuración de las funciones (plantilla: `functions/.env.example`) | Mismo motivo; las claves secretas no van aquí |
 | `functions/.secret.local` | Claves de Stripe para el emulador | Son secretas; desplegadas van en Secret Manager (`firebase functions:secrets:set`) |
 | `functions/venv/` | Entorno de Python local | Se recrea con `pip install -r requirements.txt` |
+| `*-firebase-adminsdk-*.json`, `service-account*.json` | Cuenta de servicio para scripts contra la nube | Da acceso de administrador al proyecto; los scripts usan `gcloud auth application-default login` en su lugar |
+
+**Comprobado con `git check-ignore -v`:** `google-services.json`, `firebase_options.dart`, `key.properties`, `*.jks`, `env.json`, `functions/.env`, `functions/.secret.local`, las cuentas de servicio, `functions/venv/` y `server/.dart_tool/` salen como ignorados; `env.example.json` y `functions/.env.example` (plantillas sin secretos) sí se suben.
 
 ---
 
@@ -462,8 +579,8 @@ Este proyecto se desarrolla con asistentes de IA, de forma documentada:
 
 ## 🗺️ Estado del proyecto
 - [X] **Fase 1** · Arranque: splash, onboarding, cuenta, Firestore, navegación (18/10/2026). Hecho: splash, onboarding, acceso, Firestore, barra inferior, pactos, medallas y rutas con argumentos. Pruebas Android/web hechas. Falta: PDF de entrega y envío
-- [ ] **Fase 2** · Datos que duran: Drift, sincronización, copias (04/12/2026)
-- [ ] **Fase 3** · Servicio: API, WebSocket, notificaciones, validación de compras (29/01/2027)
+- [ ] **Fase 2** · Datos que duran: Drift, sincronización, copias (17/01/2027)
+- [ ] **Fase 3** · El servicio: API pública, Cloud Functions, transacciones, push, Stripe de prueba y WebSocket (20/12/2026)
 - [ ] **Fase 4** · Cobrar y publicar: Billing, AdMob, seguridad, Google Play (19/02/2027)
 
 ---

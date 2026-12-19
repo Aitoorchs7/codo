@@ -2,7 +2,7 @@
 
 Fuente: Fase3_El_servicio.pdf. Instrumento PY: lo que se construye es parte del producto que se publica y defiende en marzo, no un ejercicio que se tira.
 
-Entrega: **domingo 29/11/2026, 23:59** (hito **H3 · El servicio funcionando**). 8 sesiones + casa. **Se entrega antes que la Fase 2** (04/12, Aula 06/12): se adelantó para cerrar las aplicaciones antes de Flame. Lo que se guarde aquí en Firestore es lo que en la Fase 2 tendrá que sobrevivir sin conexión. La validación de compras pasa a la Fase 4.
+Entrega: **domingo 20/12/2026, 23:59** (hito **H3 · El servicio funcionando**; plazo cambiado el 24/11). 8 sesiones + casa. **Se entrega antes que la Fase 2** (17/01/2027): se adelantó para cerrar las aplicaciones antes de Flame. Lo que se guarde aquí en Firestore es lo que en la Fase 2 tendrá que sobrevivir sin conexión. La validación de compras pasa a la Fase 4.
 Se entrega: repositorio con etiqueta **`fase-3`** + PDF corto al Aula con capturas, **diagrama** y **resultado del script concurrente**.
 Objetivo: la app habla con una API de otros, tiene funciones propias en la nube que hacen lo que el móvil no puede hacer con garantías, cobra con Stripe (modo prueba), avisa con la app cerrada y mantiene un canal en tiempo real entre varios usuarios.
 
