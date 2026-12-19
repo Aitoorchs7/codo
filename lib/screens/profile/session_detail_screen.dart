@@ -3,6 +3,7 @@ import 'package:codo/models/live_session.dart';
 import 'package:codo/models/proof.dart';
 import 'package:codo/repositories/live_session_repository.dart';
 import 'package:codo/repositories/session_failure.dart';
+import 'package:codo/screens/profile/live_presence_card.dart';
 import 'package:codo/widgets/glass_button.dart';
 import 'package:flutter/material.dart';
 
@@ -44,6 +45,9 @@ class _SessionDetailScreenState extends State<SessionDetailScreen> {
         s.status == SessionStatus.active &&
         !s.participantIds.contains(_uid);
   }
+
+  bool get _isParticipant =>
+      _joined || (_uid != null && widget.session.participantIds.contains(_uid));
 
   Future<void> _join() async {
     setState(() => _joining = true);
@@ -102,6 +106,11 @@ class _SessionDetailScreenState extends State<SessionDetailScreen> {
               onPressed: _joining || s.seatsLeft == 0 ? null : _join,
               child: Text(s.seatsLeft == 0 ? 'Sesión llena' : 'Unirme'),
             ),
+          ],
+          // Solo los que están dentro de una sesión en curso ven quién está en directo
+          if (_isParticipant && s.status == SessionStatus.active) ...[
+            const SizedBox(height: 16),
+            LivePresenceCard(sessionId: s.id),
           ],
           const SizedBox(height: 16),
           Text('Prueba', style: Theme.of(context).textTheme.titleMedium),
